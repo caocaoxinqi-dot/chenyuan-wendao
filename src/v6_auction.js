@@ -234,13 +234,14 @@ function applyReward(s, lot, gains, costs){
 }
 
 function settle(s, a){
-  const gains = [], costs = [], won = [], lost = [];
+  const gains = [], costs = [], won = [], lost = [], wonLots = [];
   const relationDrops = [];
   let spent = 0;
   (a.lots || []).forEach(lot => {
     if(lot.playerLeader && lot.currentBid <= num(s.stones, 0) - spent){
       spent += Math.round(lot.currentBid);
       won.push(lot.name);
+      wonLots.push(lot);
       gains.push('拍得 ' + lot.name);
       applyReward(s, lot, gains, costs);
     } else if(lot.playerBid || lot.playerLeader){
@@ -280,6 +281,19 @@ function settle(s, a){
   a.bidders = [];
   focusId = '';
   if(window.V6Discovery && V6Discovery.echo) V6Discovery.echo(s, 'v6_auction_' + at, '夜拍余波', text, 5);
+  try {
+    if(window.V7Cross && V7Cross.fromAux && wonLots.length && window.V6Discovery &&
+      (V6Discovery.isFound(s, 'dao') || V6Discovery.isFound(s, 'armory') || V6Discovery.isFound(s, 'alchemy'))){
+      wonLots.forEach(lot => {
+        const payload = {};
+        if(lot.kind === 'book' || lot.kind === 'relic' || lot.kind === 'map') payload.fragment = lot.kind === 'book' ? 'taichu' : 'xingxu';
+        else if(lot.kind === 'pill') payload.recipe = 'heal';
+        else if(lot.kind === 'ore' || lot.kind === 'weapon') payload.material = lot.kind === 'weapon' ? 'star' : 'iron';
+        else if(lot.kind === 'herb') payload.herb = '古林道果';
+        if(Object.keys(payload).length) V7Cross.fromAux(s, 'auction', payload);
+      });
+    }
+  } catch(_){}
   return { ok:true, done:true, result:row, gains:gains.slice(), costs:costs.slice() };
 }
 
@@ -424,6 +438,6 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
 else boot();
 
 window.V6Auction = {
-  version:'7.0.0', BIDDERS, LOT_TEMPLATES, ensure, invite, startAuction, act, tick, settle, panelHtml, openPanel
+  version:'7.1.0', BIDDERS, LOT_TEMPLATES, ensure, invite, startAuction, act, tick, settle, panelHtml, openPanel
 };
 })();

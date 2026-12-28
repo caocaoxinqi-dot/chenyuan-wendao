@@ -15,10 +15,13 @@ try {
       const cats = new Set(all.map(t => t.cat));
       const lens = all.map(t => t.text.length);
       const needCats = ['幼年','少年','青年','成年','跨世界','宗门','商路','秘境','故人','旧敌','天灾','机缘','因果回响'];
+      const ranges = { minor:[20,45], normal:[50,90], important:[100,160], payoff:[120,180] };
       return {
         total:all.length, cosmos:cosmos.length,
         minLen:Math.min(...lens), maxLen:Math.max(...lens),
-        allThree:all.every(t => t.choices.length >= 3),
+        choicesOk:all.every(t => t.choices.length >= (t.tier === 'minor' ? 2 : 3)),
+        lengthOk:all.every(t => { const r = ranges[t.tier]; const n = [...t.text].length; return r && n >= r[0] && n <= r[1]; }),
+        tierCounts:Object.fromEntries(Object.keys(ranges).map(k => [k, all.filter(t => t.tier === k).length])),
         allGainCost:all.every(t => t.choices.every(c => (c.gains || []).length && (c.costs || []).length)),
         allHook:all.every(t => t.choices.some(c => c.thread && c.thread.kind && c.thread.label)),
         situationOk:all.every(t => Array.isArray(t.situation) && t.situation.length >= 2 && t.situation.length <= 4),
@@ -30,8 +33,9 @@ try {
       };
     });
     assert(res.total >= 60 && res.cosmos >= 24, `事件模板 ${res.total} 个（≥60），其中诸天流 ${res.cosmos} 个（≥24）`);
-    assert(res.minLen >= 80 && res.maxLen <= 260, `模板正文长度 ${res.minLen}—${res.maxLen} 字，落在 80—260 区间`);
-    assert(res.allThree && res.allGainCost, '每个模板至少 3 个选择，且每个选择都有明确所得与代价');
+    assert(res.lengthOk && res.minLen >= 20 && res.maxLen <= 180, `模板正文长度 ${res.minLen}—${res.maxLen} 字，按小事/普通/重要/爽点分级落界`);
+    assert(res.tierCounts.minor >= 30 && res.tierCounts.payoff >= 12, `小事 ${res.tierCounts.minor} 个、爽点 ${res.tierCounts.payoff} 个，达到密度要求`);
+    assert(res.choicesOk && res.allGainCost, '小事至少 2 个选择，其余至少 3 个，且每个选择都有明确所得与代价');
     assert(res.allHook, '每个模板至少有 1 个后续因果钩子');
     assert(res.situationOk, '每个模板都有 2—4 项局势信息');
     assert(res.missingCats.length === 0, `覆盖全部 13 类剧情${res.missingCats.length ? '，缺：' + res.missingCats.join(',') : ''}`);
@@ -60,17 +64,20 @@ try {
       };
       const a1 = pickN('plot-seed-a', 12), a2 = pickN('plot-seed-a', 12), b = pickN('plot-seed-b', 12), c = pickN('plot-seed-c', 12);
       const sig = V7Plot.pickFor(make('plot-seed-a'), 'k');
+      const pacing = V7Plot.ensure(make('plot-seed-a')).pacing;
       return {
         same:JSON.stringify(a1) === JSON.stringify(a2),
         diffAB:JSON.stringify(a1) !== JSON.stringify(b),
         diffAC:JSON.stringify(a1) !== JSON.stringify(c),
         a1, b, c,
+        pacing,
         jsonOk:JSON.stringify(JSON.parse(JSON.stringify(sig))) === JSON.stringify(sig)
       };
     });
     assert(res.same, '同一 seed + 同一状态 + 同一 salt，连续 12 次抽取结果完全一致');
     assert(res.diffAB && res.diffAC, `不同 seed 抽取序列明显不同：A=${res.a1.slice(0, 4).join(',')} B=${res.b.slice(0, 4).join(',')} C=${res.c.slice(0, 4).join(',')}`);
     assert(res.jsonOk, '抽到的模板为纯 JSON 对象');
+    assert(res.pacing && res.pacing.sincePayoff === 0 && res.pacing.lastPayoffAt === 0 && res.pacing.payoffCount === 0, '节奏状态 pacing 默认惰性生成，字段为纯 JSON 数值');
   }
 
   console.log('\n[3] 条件过滤：无宗门不出宗门事务，不在别界不出诸天流，年龄不符不进候选');

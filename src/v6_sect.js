@@ -180,9 +180,11 @@ function resolveWar(s, choice){
   const pick = alive.length ? alive[hash(seedOf(s) + '|war-pick|' + month) % alive.length] : null;
   const gains = [], costs = [];
   let text = '';
+  let warWin = false;
   if(choice === 'fight'){
     const win = h01(seedOf(s), 'war-result|' + month + '|' + war.id) > 0.38;
     if(win){
+      warWin = true;
       target.security = clamp(target.security + 12, 0, 100);
       x.monthlyPlan.reputation = clamp(x.monthlyPlan.reputation + 8, 0, 100);
       s.stones = num(s.stones,0) + 25;
@@ -225,6 +227,15 @@ function resolveWar(s, choice){
   pushHistory(x, { at:month, kind:'war-end', title:war.title + '落幕', text, disciple:pick && pick.id || '', faction:war.rivalId, gains:gains.slice(), costs:costs.slice() });
   if(window.V6Discovery && V6Discovery.echo) V6Discovery.echo(s, 'v6_sect_' + war.id, '山门争端的余波', text, 6);
   x.war = Object.assign({}, war, { resolved:true, choice, gains:gains.slice(), costs:costs.slice(), text });
+  try {
+    if(window.V7Cross && V7Cross.fromAux && window.V6Discovery &&
+      (V6Discovery.isFound(s, 'dao') || V6Discovery.isFound(s, 'armory') || V6Discovery.isFound(s, 'alchemy'))){
+      const payload = choice === 'fight'
+        ? { fragment:warWin ? 'taichu' : 'xingxu', material:warWin ? 'iron' : 'jade' }
+        : (choice === 'negotiate' ? { recipe:'heal', herb:'古林道果' } : { herb:'古林道果' });
+      V7Cross.fromAux(s, 'sect', payload);
+    }
+  } catch(_){}
   return { ok:true, done:true, text, gains, costs };
 }
 
@@ -316,6 +327,6 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
 else boot();
 
 window.V6Sect = {
-  version:'7.0.0', ACTIONS, ensure, setPlan, tick, startConflict, resolveWar, panelHtml, openPanel
+  version:'7.1.0', ACTIONS, ensure, setPlan, tick, startConflict, resolveWar, panelHtml, openPanel
 };
 })();

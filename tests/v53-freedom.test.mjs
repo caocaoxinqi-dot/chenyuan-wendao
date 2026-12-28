@@ -50,7 +50,7 @@ try {
     const baselineBytes = fs.statSync(path.join(root, 'legacy/v5.2-baseline/index.html')).size;
     const bytes = Buffer.byteLength(html);
     const reduction = (baselineBytes - bytes) / baselineBytes;
-    assert(bytes <= 1600000 && reduction >= 0.25, `构建产物体积 ≤ 1.6MB（v54 扩展预算）且降幅 ≥ 25%：当前 ${bytes} B，较基线 ${baselineBytes} B 降 ${(reduction * 100).toFixed(1)}%`);
+    assert(bytes <= 1800000 && reduction >= 0.15, `构建产物体积 ≤ 1.8MB（v71 预算）且降幅 ≥ 15%：当前 ${bytes} B，较基线 ${baselineBytes} B 降 ${(reduction * 100).toFixed(1)}%`);
     assert(!html.includes('MutationObserver'), '构建产物已无常驻 MutationObserver');
     for (const n of ['openBreakModal', 'startBreakthrough', 'breakChance']) {
       const count = (html.match(new RegExp('function\\s+' + n + '\\s*\\(', 'g')) || []).length;

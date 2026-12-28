@@ -4,7 +4,7 @@ function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({'
 function stateNow(){ return typeof state !== 'undefined' ? state : null; }
 
 const SYSTEMS = [
-  { key:'worlds', name:'诸天界门', desc:'十二界法则穿行', open(){ return (window.V7Cosmos && V7Cosmos.openPanel && V7Cosmos.openPanel()) || (window['V58' + 'Worlds'] && window['V58' + 'Worlds'].openPanel && window['V58' + 'Worlds'].openPanel()); } },
+  { key:'worlds', name:'诸天界门', desc:((window.V7Cosmos && V7Cosmos.WORLDS && V7Cosmos.WORLDS.length) || 13) + '界法则穿行', open(){ return (window.V7Cosmos && V7Cosmos.openPanel && V7Cosmos.openPanel()) || (window['V58' + 'Worlds'] && window['V58' + 'Worlds'].openPanel && window['V58' + 'Worlds'].openPanel()); } },
   { key:'rivals', name:'万族天骄谱', desc:'同代群像与战榜', open(){ return window.V58Rivals && V58Rivals.openPanel && V58Rivals.openPanel(); } },
   { key:'aspect', name:'神话法相', desc:'本命显化与终极技', open(){ return window.V58Aspect && V58Aspect.openPanel && V58Aspect.openPanel(); } },
   { key:'dungeon', name:'万象秘境', desc:'三层活地宫与遗物', open(){ return window.V6Dungeon && V6Dungeon.openPanel && V6Dungeon.openPanel(); } },
@@ -93,6 +93,6 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
 else boot();
 
 window.V6UI = {
-  version:'7.0.0', SYSTEMS, foundSystems, discoveredHtml, injectPageExtras, injectModalEntry, afterAction
+  version:'7.1.0', SYSTEMS, foundSystems, discoveredHtml, injectPageExtras, injectModalEntry, afterAction
 };
 })();

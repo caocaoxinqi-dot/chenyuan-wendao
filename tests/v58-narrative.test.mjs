@@ -72,14 +72,21 @@ try {
         lantern: lantern.includes('兔子灯') && lantern.includes('人潮') && lantern.includes('锣鼓'),
         star: star.includes('残碑') && star.includes('星辉') && star.includes('骨文'),
         worlds: V58Worlds.WORLDS.every(x => x.spectacle && x.law && x.boss && x.boss.name && x.mark && x.mark.text && x.resource),
-        plot: plotTexts.length >= 60 && plotTexts.every(x => x.text.length >= 80 && x.text.length <= 260 && (x.text.match(/[，。；：]/g) || []).length >= 3),
-        plotSituation: V7Plot.ALL.every(t => Array.isArray(t.situation) && t.situation.length >= 2 && t.situation.length <= 4 && t.choices.length >= 3 && t.choices.every(c => c.gains && c.costs))
+        plot: plotTexts.length >= 60 && V7Plot.ALL.every(t => {
+          const range = V7Plot.TIER_RANGES[t.tier] || [20, 180];
+          const punctuation = (t.text.match(/[，。；：！？]/g) || []).length;
+          return t.text.length >= range[0] && t.text.length <= range[1] && punctuation >= (t.tier === 'minor' ? 1 : 2);
+        }),
+        plotSituation: V7Plot.ALL.every(t => {
+          const minChoices = t.tier === 'minor' ? 2 : 3;
+          return Array.isArray(t.situation) && t.situation.length >= 2 && t.situation.length <= 4 && t.choices.length >= minChoices && t.choices.every(c => c.gains && c.costs);
+        })
       };
     });
     assert(res.scanned > 20 && res.bad.length === 0, `扫描 ${res.scanned} 段核心玩家文本，未出现元标签与硬模板句`);
     assert(res.lantern && res.star, '灯会与星墟残碑等关键场景含兔子灯、人潮、残碑、星辉、骨文等可视物象');
     assert(res.worlds, '六界场景均含奇观、物件、冲突与后续代价');
-    assert(res.plot && res.plotSituation, `随机剧情模板数量与体量合规：${res.scanned} 段扫描，模板正文 80—260 字，每模板 3 个选择、2—4 项局势与明确得失`);
+    assert(res.plot && res.plotSituation, `随机剧情模板数量与体量合规：${res.scanned} 段扫描，模板按小事/普通/重要/爽点分级落界，小事 2 选、其余 3 选，局势与得失齐全`);
   }
 
   console.log('\n[3] 同种子同变体、不同种子不同变体');

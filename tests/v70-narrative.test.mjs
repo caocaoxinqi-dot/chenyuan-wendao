@@ -35,10 +35,11 @@ try {
     assert(res.bad.length === 0, `扫描 ${res.scanned} 段玩家可见正文，元标签、硬模板句、占位符与斜杠拼句均为 0`, res.bad.slice(0, 8));
   }
 
-  console.log('\n[2] 普通事件 100—180 字，重要事件 160—260 字');
+  console.log('\n[2] 分级篇幅：小事 20—45、普通 50—90、重要 100—160、爽点 120—180，发现正文 100—160');
   {
     const res = await page.evaluate(() => {
-      const ordinary = V7Plot.ALL.map(t => ({ id:t.id, n:[...t.text].length }));
+      const ranges = { minor:[20,45], normal:[50,90], important:[100,160], payoff:[120,180] };
+      const ordinary = V7Plot.ALL.map(t => ({ id:t.id, tier:t.tier, n:[...t.text].length }));
       const important = ['worlds', 'dao', 'armory', 'cave', 'alchemy'].map(key => {
         const cfg = V6Narrative.DISCOVERY_EVENTS[key];
         return { id:key, n:[...cfg.text(state)].length };
@@ -46,15 +47,17 @@ try {
       return {
         ordinaryMin:Math.min(...ordinary.map(x => x.n)),
         ordinaryMax:Math.max(...ordinary.map(x => x.n)),
-        ordinaryOut:ordinary.filter(x => x.n < 100 || x.n > 180),
+        ordinaryOut:ordinary.filter(x => { const r = ranges[x.tier]; return !r || x.n < r[0] || x.n > r[1]; }),
+        tiers:Object.fromEntries(Object.keys(ranges).map(k => [k, ordinary.filter(x => x.tier === k).length])),
         importantMin:Math.min(...important.map(x => x.n)),
         importantMax:Math.max(...important.map(x => x.n)),
-        importantOut:important.filter(x => x.n < 160 || x.n > 260),
+        importantOut:important.filter(x => x.n < 100 || x.n > 160),
         important
       };
     });
-    assert(res.ordinaryOut.length === 0 && res.ordinaryMin >= 100 && res.ordinaryMax <= 180, `60 个普通/跨世界模板正文 ${res.ordinaryMin}—${res.ordinaryMax} 字，均在 100—180 区间`, res.ordinaryOut);
-    assert(res.importantOut.length === 0 && res.importantMin >= 160 && res.importantMax <= 260, `5 段界门/四系统发现正文 ${res.importantMin}—${res.importantMax} 字，均在 160—260 区间`, res.importantOut);
+    assert(res.ordinaryOut.length === 0 && res.ordinaryMin >= 20 && res.ordinaryMax <= 180, `全部模板 ${res.ordinaryMin}—${res.ordinaryMax} 字，均落在各自分级区间`, res.ordinaryOut);
+    assert(res.tiers.minor >= 30 && res.tiers.payoff >= 12, `小事 ${res.tiers.minor} 个、爽点 ${res.tiers.payoff} 个，数量达标`, res.tiers);
+    assert(res.importantOut.length === 0 && res.importantMin >= 100 && res.importantMax <= 160, `5 段界门/四系统发现正文 ${res.importantMin}—${res.importantMax} 字，均在 100—160 区间`, res.importantOut);
   }
 
   console.log('\n[3] 至少 60% 篇幅落在人物、目标、阻碍、转折与代价上');

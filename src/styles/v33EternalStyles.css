@@ -1,0 +1,9 @@
+.v33-eternal-banner{background:linear-gradient(125deg,#221a36,#4d3558 60%,#7c5233);color:#f7eed7;border:1px solid rgba(198,160,91,.4);border-radius:8px 20px 8px 16px;padding:14px;margin-bottom:10px}
+.v33-eternal-banner h3{font-family:var(--font-display);font-size:20px;letter-spacing:.08em;margin:4px 0;color:#f7eed7}
+.v33-life-card{border:1px solid rgba(54,83,71,.25);background:linear-gradient(100deg,rgba(54,83,71,.08),var(--color-surface));border-radius:8px;padding:12px;margin-bottom:8px}
+.v33-pill{display:inline-block;padding:2px 8px;border-radius:12px;font-size:11px;background:rgba(170,59,43,.12);color:var(--color-accent);margin-left:4px}
+.v33-pill.gold{background:rgba(168,126,52,.16);color:#7c581f}
+.v33-quick-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.v33-quick-card{border:1px solid rgba(198,160,91,.42);background:linear-gradient(135deg,#fbf6ea,#f4ebda);border-radius:10px;padding:10px 11px;text-align:left;color:#3b2d20;cursor:pointer;min-height:58px}
+.v33-quick-card b{display:block;font-size:13.5px;font-family:var(--font-display)}
+.v33-quick-card span{display:block;font-size:11px;color:#7a6d5c;margin-top:3px;line-height:1.35}

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#f5f2ea">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>尘缘问道 · 自由探索修仙</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<script src="./version.js"></script>
+<script src="./author-config.js"></script>
+<!--CY_STYLES-->
+</head>
+<body>
+<div class="world-bg" aria-hidden="true">
+  <svg viewBox="0 0 1200 600" xmlns="http://www.w3.org/2000/svg"><path d="M0 520Q150 400 260 455T480 330Q570 230 650 375T880 290Q1010 180 1200 430V600H0Z" fill="#46554d"/><path d="M0 565Q220 475 380 510T710 430Q900 350 1200 510V600H0Z" fill="#283b32"/></svg>
+</div>
+<div class="app-shell" id="appShell">
+  <header class="topbar">
+    <div class="seal" aria-hidden="true">道</div>
+    <div class="brand-copy">
+      <div class="brand-title">尘缘问道</div>
+      <div class="brand-sub" id="brandSub">一卷凡尘，万古长生</div>
+    </div>
+    <button class="icon-btn" id="soundBtn" aria-label="切换音效" title="切换音效"></button>
+    <button class="icon-btn" id="settingsBtn" aria-label="打开设置与存档" title="设置与存档"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21h-4v-.09A1.7 1.7 0 0 0 8.6 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.5-1H3v-4h.09A1.7 1.7 0 0 0 4.6 8.6a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.5V3h4v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9a1.7 1.7 0 0 0 1.5 1H21v4h-.09a1.7 1.7 0 0 0-1.51 1Z"/></svg></button>
+  </header>
+  <div class="status-ribbon" id="statusRibbon">
+    <div class="currencies">
+      <div class="currency"><span>灵石</span><strong id="stoneVal">0</strong></div>
+      <div class="currency"><span>精力</span><strong id="energyVal">100/100</strong></div>
+      <div class="currency"><span>战力</span><strong id="powerVal">0</strong></div>
+    </div>
+    <div class="vitals">
+      <div class="vital-row"><span>气血</span><div class="mini-bar hp"><i id="hpMini"></i></div><b id="hpMiniText"></b></div>
+      <div class="vital-row"><span>灵力</span><div class="mini-bar mp"><i id="mpMini"></i></div><b id="mpMiniText"></b></div>
+    </div>
+  </div>
+  <main class="app-main" id="appMain" tabindex="-1" aria-live="off"></main>
+  <nav class="bottom-nav" aria-label="游戏主菜单" id="bottomNav"></nav>
+</div>
+<div id="modalRoot"></div>
+<div class="toast-box" id="toastBox" aria-live="polite"></div>
+<input type="file" id="importFile" accept="application/json,.json" hidden>
+<!--CY_BODY_END-->
+</body>
+</html>

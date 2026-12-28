@@ -1,0 +1,271 @@
+[
+  {
+    "region": "dahuang",
+    "id": "dh_stone_stele",
+    "title": "石村旧碑",
+    "text": "石村口那面被雨水磨平的石碑忽然渗出细密水珠，碑背浮出一行极浅的古字。几个孩子围着它念得磕磕绊绊，老祭灵却在风里发出一声很轻的叹息。",
+    "safe": {
+      "key": "safe",
+      "label": "蹲下把碑文一字一句描在兽皮上",
+      "sub": "悟性 · 骨文线索 · 村中善缘",
+      "text": "你没有急着擦去水珠，而是用炭条把古字一笔一画描下。描到最后一个字时，石面忽然温了一下，像有什么沉睡很久的东西隔着岁月认出了你。",
+      "r": { "ins": 3, "good": 5, "bag": { "herb": 2 } },
+      "echo": "debt"
+    },
+    "bold": {
+      "key": "bold",
+      "label": "以灵力逼出碑中封存的旧物",
+      "sub": "风险 · 古物 · 可能惊动祭灵",
+      "text": "灵力灌入石碑，石缝里震出一枚锈迹斑斑的骨片。骨片上的纹路与你的心跳渐渐重合，老祭灵却在身后低声警告：有些东西被埋着，并不是因为没人发现。",
+      "r": { "ess": 2, "atk": 6, "heart": 3, "bag": { "jade": 1 } },
+      "echo": "relic"
+    },
+    "realmMin": 0,
+    "season": "spring",
+    "tags": ["body", "shenti"],
+    "loc": ["shicun"],
+    "weight": 13
+  },
+  {
+    "region": "dahuang",
+    "id": "dh_fire_rain",
+    "title": "火雨后的焦谷",
+    "text": "一场带着火星的雨落在荒谷里，焦黑的石地上却长出一圈嫩绿的芽。谷口有猎户说，昨夜看见一头浑身浴火的古兽朝禁地方向去了。",
+    "safe": {
+      "key": "safe",
+      "label": "先把谷口受伤的猎户背出去",
+      "sub": "善缘 · 稳妥 · 药草",
+      "text": "你把人背到溪边，又替他敷上草药。猎户醒来后告诉你，那头古兽每过十年会蜕一次皮，蜕下的鳞片就藏在焦谷北面的石缝里。",
+      "r": { "good": 7, "ins": 1, "bag": { "herb": 3, "healPill": 1 } },
+      "echo": "debt"
+    },
+    "bold": {
+      "key": "bold",
+      "label": "循着焦痕追进古兽蜕皮的山洞",
+      "sub": "高风险 · 遗种材料 · 道伤",
+      "text": "洞壁上还留着滚烫的兽血，你抢在古兽回巢前取下一片火鳞。灼热顺着掌心钻进经脉，你退出洞口时，半边衣袖已经烧成了灰。",
+      "r": { "st": 80, "hp": 30, "atk": 5, "curse": 4, "wound": { "name": "火鳞灼脉", "penalty": 3 }, "bag": { "blood": 2 } },
+      "echo": "relic"
+    },
+    "realmMin": 1,
+    "season": "summer",
+    "tags": ["body", "fire"],
+    "loc": ["butiange", "huanggu_jindi"],
+    "weight": 12
+  },
+  {
+    "region": "sanqian",
+    "id": "sq_boat_market",
+    "title": "夜航船市",
+    "text": "源石神城外的河面上，一排没有船夫的乌篷船首尾相接。船头挂着不同颜色的灯，灯下摆着灵石、古卷与看不出用途的旧器，却不见半个叫卖的人。",
+    "safe": {
+      "key": "safe",
+      "label": "只逛灯火最亮的几艘船，不碰黑灯",
+      "sub": "稳妥 · 灵石 · 见闻",
+      "text": "你在亮灯船市换到几块成色不错的灵材，也听船尾老人讲了一段源石神城的旧规矩：黑灯船上的东西，买得起未必带得走。",
+      "r": { "st": 65, "ins": 2, "bag": { "ore": 2 } },
+      "echo": "debt"
+    },
+    "bold": {
+      "key": "bold",
+      "label": "登上那艘没有挂灯的船，看看舱里有什么",
+      "sub": "高风险 · 黑市秘宝 · 旧怨",
+      "text": "舱里只有一只蒙着黑布的匣子。你掀开布角，里面是一枚刻着陌生道号的玉佩，玉佩背面却沾着尚未干透的血。船身在这时轻轻离岸。",
+      "r": { "st": 130, "ins": 3, "heart": 4, "bag": { "jade": 2 } },
+      "echo": "grudge"
+    },
+    "realmMin": 1,
+    "season": "autumn",
+    "tags": ["fate", "wealth"],
+    "loc": ["shencheng", "wushi"],
+    "weight": 12
+  },
+  {
+    "region": "sanqian",
+    "id": "sq_sword_rain",
+    "title": "剑雨问心",
+    "text": "天骄战台今日没有擂台，只有一场从清晨下到黄昏的剑雨。每一柄落下的剑影都映着不同对手的招式，台下却无人敢撑伞。",
+    "safe": {
+      "key": "safe",
+      "label": "站在台边看完整场剑雨",
+      "sub": "悟性 · 剑意 · 天骄见闻",
+      "text": "你看清了剑雨起落的次序：先守后攻，先退后进。最后一道剑影落在你脚边时，你忽然明白台上那些人争的从来不只是名次。",
+      "r": { "ins": 4, "good": 2, "atk": 4 },
+      "echo": "debt"
+    },
+    "bold": {
+      "key": "bold",
+      "label": "踏入剑雨中心，接一接那道最亮的剑影",
+      "sub": "高风险 · 剑道磨砺 · 暗伤",
+      "text": "剑影穿肩而过，你在台上退了七步才站稳。台下有人喝了一声彩，也有人默默记下了你的名字。你低头时，袖口已经渗出一点血色。",
+      "r": { "atk": 9, "ins": 3, "curse": 5, "wound": { "name": "剑雨裂脉", "penalty": 4 } },
+      "echo": "relic"
+    },
+    "realmMin": 2,
+    "season": "winter",
+    "tags": ["sword", "dao"],
+    "loc": ["tianjiao_tai", "shengya"],
+    "weight": 13
+  },
+  {
+    "region": "beidou",
+    "id": "bd_coffin_echo",
+    "title": "古棺回音",
+    "text": "北斗古城的地底传来三声闷响，像有人在极深处叩了一口铜棺。守城老人说，九龙拉棺的旧事每隔百年就会在梦里回一次头。",
+    "safe": {
+      "key": "safe",
+      "label": "沿着回音找到城隍庙下的旧井",
+      "sub": "稳妥 · 旧史 · 悟性",
+      "text": "井壁上刻着一圈星图，星图缺了一角。你把缺角记在心里，没有贸然下井。回音在第七声后停了，井水却比方才清了一分。",
+      "r": { "ins": 3, "good": 3, "bag": { "jade": 1 } },
+      "echo": "debt"
+    },
+    "bold": {
+      "key": "bold",
+      "label": "系绳下井，去铜棺回音最清楚的地方",
+      "sub": "高风险 · 星域遗物 · 心魔",
+      "text": "井底只有半截铜棺，棺盖早已不见。你伸手时，棺内传来一个与你极像的声音，问你究竟想带走什么。你抓出一枚星砂，转身时背后全是冷汗。",
+      "r": { "st": 120, "ins": 4, "heart": 6, "bag": { "jade": 2 } },
+      "echo": "relic"
+    },
+    "realmMin": 2,
+    "season": "autumn",
+    "tags": ["fate", "eye"],
+    "loc": ["beidou_cheng"],
+    "weight": 13
+  },
+  {
+    "region": "beidou",
+    "id": "bd_star_debris",
+    "title": "星骸坠落",
+    "text": "星河古路旁落下一块还在发光的星骸，表面像被什么巨物咬去了一口。几个路过的星舟客远远围着，却没人愿意第一个伸手。",
+    "safe": {
+      "key": "safe",
+      "label": "等星骸冷下来，再取边缘碎屑",
+      "sub": "稳妥 · 星材 · 灵石",
+      "text": "你等到星光收敛，才用灵力托起几片碎屑。碎屑很轻，落在掌心却像压着一颗遥远星辰的重量。",
+      "r": { "st": 85, "ins": 2, "bag": { "ore": 3 } },
+      "echo": "debt"
+    },
+    "bold": {
+      "key": "bold",
+      "label": "趁星骸尚未冷却，以肉身接住核心",
+      "sub": "极高风险 · 星辰淬体 · 道伤",
+      "text": "星核撞进怀里的一瞬，你听见自己骨骼发出细密的裂响。你硬撑着把它压进丹田，眼前却黑了整整三息。",
+      "r": { "hp": 90, "atk": 10, "curse": 8, "wound": { "name": "星骸裂骨", "penalty": 5 } },
+      "echo": "relic"
+    },
+    "realmMin": 3,
+    "season": "winter",
+    "tags": ["star", "body"],
+    "loc": ["xinghe_gulu", "taigu_wangting"],
+    "weight": 12
+  },
+  {
+    "region": "forbidden",
+    "id": "fb_grey_tide",
+    "title": "灰雾潮汐",
+    "text": "禁区边缘的灰雾像潮水一样涨起来，雾里浮着许多半透明的旧人影。他们不看你，只低头数着自己剩下的日子。",
+    "safe": {
+      "key": "safe",
+      "label": "退到界碑外，等灰雾退潮",
+      "sub": "稳妥 · 道心 · 余寿线索",
+      "text": "你退到界碑后，看着灰雾一寸寸漫过石碑。雾退时，碑上多了一行小字，写着此雾每逢余寿将尽之人便会来得更早。",
+      "r": { "ins": 3, "heart": -4 },
+      "echo": "debt"
+    },
+    "bold": {
+      "key": "bold",
+      "label": "踏进灰雾，听一听那些旧人影在数什么",
+      "sub": "高风险 · 寿元代价 · 禁地秘密",
+      "text": "雾里的人影同时抬头，你听见无数个数字叠在一起。有人在你耳边说了一个与你余寿相同的数，随后雾里伸出一只手，轻轻碰了碰你的肩。",
+      "r": { "ins": 5, "life": -4, "curse": 7, "heart": 5, "bag": { "jade": 2 } },
+      "echo": "relic"
+    },
+    "realmMin": 2,
+    "remainMax": 30,
+    "tags": ["life", "fate"],
+    "loc": ["taichu_gukuang", "huanggu_jindi"],
+    "weight": 14
+  },
+  {
+    "region": "forbidden",
+    "id": "fb_ancient_tree",
+    "title": "年轮问寿",
+    "text": "太初古木的年轮里嵌着无数细小光点，每一圈都像在记某个人活过的年月。你靠近时，最外圈的光点忽然亮了一下。",
+    "safe": {
+      "key": "safe",
+      "label": "把手掌贴在树皮上，安静听一会儿",
+      "sub": "稳妥 · 延寿线索 · 悟性",
+      "text": "树皮下的脉动很慢，却与你自己的心跳渐渐合上。你没有得到什么宝物，只记住了一个念头：寿元不是数字，是还有多少人愿意等你回去。",
+      "r": { "ins": 4, "heart": -3, "good": 3 },
+      "echo": "debt"
+    },
+    "bold": {
+      "key": "bold",
+      "label": "以自身精血催亮那圈属于你的年轮",
+      "sub": "高风险 · 寿元上限 · 代价",
+      "text": "年轮亮起的一瞬，你看见自己未来某一天的白发与空屋。你咬牙把光按回去，树皮上却留下了一道再也抹不掉的裂纹。",
+      "r": { "life": 6, "heart": 8, "curse": 8, "bag": { "blood": 2 } },
+      "echo": "relic"
+    },
+    "realmMin": 2,
+    "tags": ["life", "craft"],
+    "loc": ["taichu_gumu"],
+    "weight": 13
+  },
+  {
+    "region": "xianyu",
+    "id": "xy_cloud_market",
+    "title": "云海旧市",
+    "text": "仙庭遗迹外忽然出现一条悬在云上的旧街，摊主们都穿着早已过时的衣冠。他们只收一种东西：一段没有被说出口的旧事。",
+    "safe": {
+      "key": "safe",
+      "label": "在街口听一会儿，不拿旧事去换",
+      "sub": "稳妥 · 仙庭见闻 · 悟性",
+      "text": "你听一位卖灯的老人讲完仙庭旧事，没有接他递来的玉简。老人笑了笑，说已经很久没人愿意空着手听人把话讲完了。",
+      "r": { "ins": 4, "good": 4 },
+      "echo": "debt"
+    },
+    "bold": {
+      "key": "bold",
+      "label": "用一段最不愿回想的旧事换摊上的古物",
+      "sub": "高风险 · 仙庭古物 · 心魔",
+      "text": "你把那段旧事说出口，云街上的灯同时暗了一瞬。摊主把一枚温热的玉扣推给你，玉扣里却封着一声你从未听过的叹息。",
+      "r": { "st": 150, "ins": 4, "heart": 6, "bag": { "jade": 2 } },
+      "echo": "relic"
+    },
+    "realmMin": 3,
+    "season": "spring",
+    "tags": ["fate", "dao"],
+    "loc": ["xianting_yiji"],
+    "weight": 13
+  },
+  {
+    "region": "xianyu",
+    "id": "xy_immortal_letter",
+    "title": "仙笺无名",
+    "text": "仙古战场的残旗上夹着一封没有落款的仙笺，纸面干净得像刚写下，只有一行字：若你读到此处，说明我终究没有等到你。",
+    "safe": {
+      "key": "safe",
+      "label": "把仙笺原样放回残旗，替无名者守一夜",
+      "sub": "善缘 · 道心 · 悟性",
+      "text": "你在残旗旁坐到天亮，风把纸角吹得轻轻作响。离开时，仙笺上的字已经淡去，只剩旗面上多了一点很浅的暖色。",
+      "r": { "good": 6, "ins": 3, "heart": -4 },
+      "echo": "debt"
+    },
+    "bold": {
+      "key": "bold",
+      "label": "顺着仙笺残留的气息追进战场深处",
+      "sub": "高风险 · 旧日因果 · 道伤",
+      "text": "你在战场深处找到半座倒塌的亭子，亭中石桌上摆着两只早已风化的茶盏。你伸手去碰时，一道残留的剑意擦过手背，留下细长的血痕。",
+      "r": { "st": 110, "ins": 5, "life": 3, "curse": 6, "wound": { "name": "残笺剑意", "penalty": 4 } },
+      "echo": "grudge"
+    },
+    "realmMin": 3,
+    "season": "autumn",
+    "tags": ["reborn", "fate"],
+    "loc": ["xiangu_zhanchang", "xianting_yiji"],
+    "weight": 13
+  }
+]

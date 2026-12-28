@@ -1,0 +1,23 @@
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+const src = fs.readFileSync('src/v7_plot.js', 'utf8');
+const start = src.indexOf('const TPL = ');
+const end = src.indexOf('const ALL = ');
+const block = src.slice(start, end);
+const ctx = {};
+vm.createContext(ctx);
+vm.runInContext(block + '\nthis.__tpl = TPL; this.__cosmos = COSMOS_TPL;', ctx);
+const all = ctx.__tpl.concat(ctx.__cosmos);
+console.log('TPL', ctx.__tpl.length, 'COSMOS', ctx.__cosmos.length, 'total', all.length);
+const nulls = all.map((t, i) => [t, i]).filter(([t]) => !t);
+console.log('null entries:', nulls.length, nulls.map(([, i]) => i));
+const noId = all.filter(t => t && !t.id);
+console.log('missing id:', noId.length);
+const dup = {};
+all.forEach(t => { if (t) dup[t.id] = (dup[t.id] || 0) + 1; });
+console.log('duplicates:', Object.entries(dup).filter(([, n]) => n > 1));
+const cosmosNoWorld = ctx.__cosmos.filter(t => t && t.worldOnly !== true).map(t => t.id);
+console.log('cosmos without worldOnly:', cosmosNoWorld);
+const tplWorld = ctx.__tpl.filter(t => t && t.worldOnly === true).map(t => t.id);
+console.log('tpl with worldOnly:', tplWorld);

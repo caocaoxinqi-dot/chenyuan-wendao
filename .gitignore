@@ -1,0 +1,16 @@
+# 本地部署凭据与临时脚本
+.deploy/
+.backup/
+
+# 构建、发布与截图生成物
+publish/
+shots/
+tests/shots/
+reports/
+
+# 依赖与系统文件
+node_modules/
+*.log
+Thumbs.db
+.DS_Store
+desktop.ini

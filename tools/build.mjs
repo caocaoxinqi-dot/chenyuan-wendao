@@ -79,7 +79,16 @@ const MANAGED_MODS = [
   'v7_cosmos.js',
   'v7_systems.js',
   'v8_world.js',
-  'v8_ui.js'
+  'v8_ui.js',
+  'v9_hype.js',
+  'v9_fate.js',
+  'v9_sect.js',
+  'v9_auction.js',
+  'v9_arena.js',
+  'v9_crew.js',
+  'v9_secret.js',
+  'v9_wire.js',
+  'v9_ui.js'
 ].filter(f => fs.existsSync(path.join(root, 'src', f)));
 
 const extSources = [

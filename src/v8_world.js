@@ -2258,7 +2258,9 @@ function modifiers(s, kind){
   const resPower = res.reduce((a, r) => a * num(r.power, 1.05), 1);
   const resDisc = Math.min(0.12, res.reduce((a, r) => a + num(r.discount, 0), 0));
   if(kind === 'battle'){
-    return { power:def.power * resPower, guard:def.guard * (1 + Math.min(0.12, (resPower - 1) * 0.55)), move:def.move, cost:def.cost, resonance:res.length };
+    let crewPower = 0, crewGuard = 0;
+    try { if(window.V9Crew && typeof V9Crew.support === 'function'){ const cs = V9Crew.support(s) || {}; crewPower = num(cs.power, 0); crewGuard = num(cs.guard, 0); } } catch(_){}
+    return { power:def.power * resPower * (1 + crewPower), guard:def.guard * (1 + Math.min(0.12, (resPower - 1) * 0.55)) * (1 + crewGuard), move:def.move, cost:def.cost, resonance:res.length };
   }
   if(kind === 'world' || kind === 'trade'){
     return { price:Math.max(0.72, 1 - num(def.worldDiscount, 0) - resDisc) };

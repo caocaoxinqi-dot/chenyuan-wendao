@@ -778,6 +778,10 @@ function grantWorldHerb(s, worldId){
 function grantRecipe(s, id){
   return alchemyLearn(s, id);
 }
+function crewAlchemyBonus(s){
+  try { if(window.V9Crew && typeof V9Crew.support === 'function') return clamp(num((V9Crew.support(s) || {}).alchemy, 0), 0, 0.2); } catch(_){}
+  return 0;
+}
 function alchemyBrew(s, id, fire){
   s = s || (typeof state !== 'undefined' ? state : null);
   const a = ensureAlchemy(s);
@@ -795,14 +799,15 @@ function alchemyBrew(s, id, fire){
   const roll = unit(seed + '|' + now, 'brew:' + id + ':' + fire);
   const fireOk = fire === r.fire || (fire === '先文后武' && r.fire === '文火') || (fire === '先武后文' && r.fire === '武火');
   const mod = worldMods(s);
-  const threshold = clamp((fireOk ? 0.2 : 0.6) - num(mod.alchemy, 0) * 0.4 - (1 - v8SystemFactor(s, 'brew')) * 0.25, 0.08, 0.8);
+  const crewBonus = crewAlchemyBonus(s);
+  const threshold = clamp((fireOk ? 0.2 : 0.6) - num(mod.alchemy, 0) * 0.4 - (1 - v8SystemFactor(s, 'brew')) * 0.25 - crewBonus * 0.5, 0.08, 0.8);
   const success = roll > threshold;
   a.fire = fire;
   a.recipes[id].crafts = (a.recipes[id].crafts || 0) + 1;
   const tol = TOLERANCE_KINDS[Math.floor(unit(seed, 'tol:' + now) * TOLERANCE_KINDS.length)];
   a.tolerance[tol] = clamp((a.tolerance[tol] || 0) + (success ? 1 : 2), 0, 100);
   if(success){
-    const quality = 1 + Math.floor(roll * 3);
+    const quality = Math.min(5, 1 + Math.floor(roll * 3) + (crewBonus > 0 ? 1 : 0));
     a.quality = Math.max(a.quality || 0, quality);
     a.recipes[id].best = Math.max(a.recipes[id].best || 0, quality);
     s.bag = s.bag || {};

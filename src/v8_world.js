@@ -2050,13 +2050,15 @@ function tradeQuote(s, worldId, resource){
   const scarcity = clamp((demand - stock) / 24, -0.18, 0.38);
   const drift = (unit(seedOf(s), 'trade-drift:' + worldId + ':' + resource + ':' + Math.floor(nowMonth(s) / 3)) - 0.5) * 0.1;
   const pol = politicsPriceFactor(s, worldId);
-  const build = window.V8World && V8World.Build ? V8Build.modifiers(s, 'trade').price : 1;
+  const tradeMod = window.V8World && V8World.Build ? V8Build.modifiers(s, 'trade') : {};
+  const build = num(tradeMod.price, 1);
+  const profit = Math.max(1, num(tradeMod.profit, 1));
   const legacy = window.V8Legacy ? V8Legacy.tradeMod(s) : 1;
   const mid = Math.max(4, base * (1 + scarcity + drift + (w ? num(w.bias, 0) : 0)) * pol * build * legacy);
   const low = Math.max(3, Math.round(mid * 0.92));
   const high = Math.max(low + 1, Math.round(mid * 1.1));
   const buy = Math.max(low + 1, Math.round(high * 1.02));
-  const sell = Math.max(2, Math.floor(low * 0.98));
+  const sell = Math.max(2, Math.ceil(low * 0.98 * profit));
   return { worldId, resource, base:Math.round(base), low, high, buy, sell, stock, demand, politics:pol, riskBand:Math.round(clamp(0.08 + (worldDef(worldId) ? worldDef(worldId).danger * 0.04 : 0.08) + (stock < demand ? 0.05 : 0), 0.04, 0.42) * 100) };
 }
 function tradeInventoryCount(t){ return Object.values(t.inventory).reduce((a, x) => a + Math.max(0, num(x, 0)), 0); }
@@ -2258,12 +2260,18 @@ function modifiers(s, kind){
   const resPower = res.reduce((a, r) => a * num(r.power, 1.05), 1);
   const resDisc = Math.min(0.12, res.reduce((a, r) => a + num(r.discount, 0), 0));
   if(kind === 'battle'){
-    let crewPower = 0, crewGuard = 0;
+    let crewPower = 0, crewGuard = 0, arenaPower = 0, hypeBattle = 1;
     try { if(window.V9Crew && typeof V9Crew.support === 'function'){ const cs = V9Crew.support(s) || {}; crewPower = num(cs.power, 0); crewGuard = num(cs.guard, 0); } } catch(_){}
-    return { power:def.power * resPower * (1 + crewPower), guard:def.guard * (1 + Math.min(0.12, (resPower - 1) * 0.55)) * (1 + crewGuard), move:def.move, cost:def.cost, resonance:res.length };
+    try { if(window.V9Arena && typeof V9Arena.titleBonus === 'function') arenaPower = num(V9Arena.titleBonus(s).power, 0); } catch(_){}
+    try { if(window.V9Hype && typeof V9Hype.bonuses === 'function') hypeBattle = num(V9Hype.bonuses(s).battle, 1); } catch(_){}
+    const titleScale = 1 + Math.max(0, arenaPower) + Math.max(0, hypeBattle - 1);
+    return { power:def.power * resPower * (1 + crewPower) * titleScale, guard:def.guard * (1 + Math.min(0.12, (resPower - 1) * 0.55)) * (1 + crewGuard) * (1 + (titleScale - 1) * 0.5), move:def.move, cost:def.cost, resonance:res.length };
   }
   if(kind === 'world' || kind === 'trade'){
-    return { price:Math.max(0.72, 1 - num(def.worldDiscount, 0) - resDisc) };
+    let profit = 1;
+    try { if(window.V9Crew && typeof V9Crew.support === 'function') profit += Math.max(0, num(V9Crew.support(s).trade, 0)); } catch(_){}
+    try { if(window.V9Hype && typeof V9Hype.bonuses === 'function') profit *= Math.max(1, num(V9Hype.bonuses(s).tradeProfit, 1)); } catch(_){}
+    return { price:Math.max(0.72, 1 - num(def.worldDiscount, 0) - resDisc), profit:Math.max(1, profit) };
   }
   if(kind === 'system'){
     if(!b.engaged) return { forge:1, brew:1, cave:1, insight:1 };

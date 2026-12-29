@@ -120,6 +120,8 @@ const V7_BANNED = [
   /不是[^。！？\n]{0,24}而是/, /这不仅是[^。！？\n]{0,30}更是/,
   /说不清道不明/, /新的线索指向下一处/, /目标伏诛\s*\/\s*事情办妥/
 ];
+const V7_HYPE = new Set(['打脸','装逼','暴富','越级','收服','震惊','奇遇','捡漏','红颜','小弟']);
+const V7_LITERARY = /宿命|命运的齿轮|岁月静好|冥冥之中|说不清的情绪|不知为何|忽然觉得/;
 function chars(v){ return [...String(v == null ? '' : v)].length; }
 function paragraphsOf(text){ return String(text || '').split(/\n+/).map(x => x.trim()).filter(Boolean); }
 function envRatioOf(text){
@@ -138,6 +140,7 @@ function lintV7Plot(){
   vm.createContext(ctx);
   vm.runInContext(src.slice(start, end) + '\nthis.__tpl = TPL; this.__cosmos = COSMOS_TPL;', ctx, { filename:'v7_plot.data.js' });
   const all = [...ctx.__tpl, ...ctx.__cosmos];
+  if (all.length < 114) issues.push(`v7_plot: template count ${all.length} < 114`);
   if (ctx.__tpl.length < 60) issues.push(`v7_plot: TPL ${ctx.__tpl.length} < 60`);
   if (ctx.__cosmos.length < 24) issues.push(`v7_plot: COSMOS_TPL ${ctx.__cosmos.length} < 24`);
   const minor = all.filter(t => t.tier === 'minor').length;
@@ -154,6 +157,11 @@ function lintV7Plot(){
     if (!t || !t.id || !t.title || !t.text) { issues.push(`${where}: missing id/title/text`); return; }
     if (seen.has(t.id)) issues.push(`${where}: duplicate id`);
     seen.add(t.id);
+    if (!Array.isArray(t.hype) || !t.hype.length) issues.push(`${where}: missing hype tags`);
+    else {
+      const badHype = t.hype.filter(x => !V7_HYPE.has(String(x)));
+      if (badHype.length) issues.push(`${where}: unknown hype tags ${badHype.join(',')}`);
+    }
     const lim = TIER_RANGES[t.tier];
     if (!lim) { issues.push(`${where}: unknown tier ${t.tier}`); return; }
     const len = chars(t.text);
@@ -168,8 +176,12 @@ function lintV7Plot(){
     if (!Array.isArray(t.choices) || !t.choices.some(c => c && c.thread && c.thread.kind && c.thread.label)) issues.push(`${where}: missing causal thread`);
     (t.choices || []).forEach((c, ci) => {
       if (!c || !c.label || !Array.isArray(c.gains) || !c.gains.length || !Array.isArray(c.costs) || !c.costs.length) issues.push(`${where}.choice${ci}: missing label/gains/costs`);
+      if (!c || !c.result || !/(叮！|震惊值\s*\+\d+)/.test(String(c.result))) issues.push(`${where}.choice${ci}: result missing broadcast`);
+      if (c && c.result && chars(c.result) > 50) issues.push(`${where}.choice${ci}: result too long (${chars(c.result)})`);
     });
-    for (const re of V7_BANNED) if (re.test(t.text)) issues.push(`${where}: banned copy ${re}`);
+    const playerCopy = [t.title, t.text].concat((t.choices || []).map(c => [c && c.label, c && c.sub, c && c.result].filter(Boolean).join(' '))).join('\n');
+    for (const re of V7_BANNED) if (re.test(playerCopy)) issues.push(`${where}: banned copy ${re}`);
+    if (V7_LITERARY.test(playerCopy)) issues.push(`${where}: literary copy ${playerCopy.match(V7_LITERARY)[0]}`);
     if (/[\u4e00-\u9fff]{2,}\s*\/\s*[\u4e00-\u9fff]{2,}/.test(t.text)) issues.push(`${where}: slash-joined copy`);
     if (/\$\{|undefined|\bnull\b/.test(t.text)) issues.push(`${where}: placeholder leak`);
     for (const p of paras) {

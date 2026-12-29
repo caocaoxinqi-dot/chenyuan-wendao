@@ -53,7 +53,7 @@ try {
     const bytes = Buffer.byteLength(html);
     const baseBytes = fs.statSync(path.join(root, 'legacy/v5.2-baseline/index.html')).size;
     const red = (baseBytes - bytes) / baseBytes;
-  assert(verJs.includes("8.0.0") && swJs.includes("chenyuan-v80-8.0.0"), 'version.js 与 sw.js 缓存键同步升级到 8.0.0 / chenyuan-v80-8.0.0');
+  assert(verJs.includes("9.0.0") && swJs.includes("chenyuan-v90-9.0.0"), 'version.js 与 sw.js 缓存键同步升级到 9.0.0 / chenyuan-v90-9.0.0');
     assert(!html.includes('命途起点 · 序章') && !html.includes('初入红尘 · 命途指引'), 'index.html 不含「命途起点 · 序章」与「初入红尘 · 命途指引」文案');
     assert(bytes <= 1800000 && red >= 0.15, `构建产物 ${bytes} B ≤ 1.8MB 且较基线瘦身 ${(red * 100).toFixed(2)}% ≥ 15%`);
   }

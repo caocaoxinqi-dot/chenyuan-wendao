@@ -130,7 +130,7 @@ try {
         }
       };
     });
-    assert(res.version === '8.0.0' && res.build === 'chenyuan-v80-8.0.0' && res.apiVersion === '8.0.0', '版本同步到 8.0.0 / chenyuan-v80-8.0.0');
+    assert(res.version === '9.0.0' && res.build === 'chenyuan-v90-9.0.0' && res.apiVersion === '8.0.0', '版本同步到 9.0.0 / chenyuan-v90-9.0.0，V8 API 仍为 8.0.0');
     assert(res.exists.every(Boolean) && res.recreated, '十项状态都是独立状态，旧档可惰性补齐');
     assert(res.pure && res.unchanged, '十项状态纯 JSON，旧档补齐不改动灵石/年龄/旧 sagaLog');
     assert(res.caps.chainHistory === 40 && res.caps.chainActive === 3 && res.caps.politicsHistory === 80 && res.caps.tradeHistory === 60 && res.caps.contracts === 12, '事件链/政治/商路历史与数组有上限');

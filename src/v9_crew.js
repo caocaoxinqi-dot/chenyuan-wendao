@@ -17,6 +17,7 @@ function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({'
 function nowMonth(s){ return Math.max(1, Math.round(num(s && s.worldMonths, 1))); }
 function trimEnd(list, max){ if(Array.isArray(list) && list.length > max) list.splice(0, list.length - max); return list; }
 function pushCap(list, row, max){ list.push(row); if(list.length > max) list.splice(0, list.length - max); }
+function arr(v){ return Array.isArray(v) ? v : []; }
 function pick(seed, key, list){ return list[hash(String(seed) + '|' + String(key)) % list.length]; }
 
 const RED_NAMES = ['苏挽月','沈凝霜','白清歌','洛红衣','顾青萝','云绮罗','叶听雪','姜若离','温如玉','陆雪衣'];
@@ -27,7 +28,7 @@ const FOL_SPEC = ['战斗','打探','经商','炼丹'];
 const DIS_NAMES = ['小豆丁','阿宝','二丫','狗蛋','铁柱','小满','阿福','栓子'];
 const DIS_TALENT = ['天骄','废柴'];
 const STAGES = ['相识','好感','倾心','道侣'];
-const CAP = { reds:8, followers:12, disciples:8, history:60 };
+const CAP = { reds:8, followers:12, disciples:8, sectDisciples:12, history:60 };
 
 function ensure(s){
   s = stateNow(s);
@@ -37,6 +38,7 @@ function ensure(s){
   if(!Array.isArray(c.reds)) c.reds = [];
   if(!Array.isArray(c.followers)) c.followers = [];
   if(!Array.isArray(c.disciples)) c.disciples = [];
+  if(!Array.isArray(c.sectDisciples)) c.sectDisciples = [];
   if(!Array.isArray(c.history)) c.history = [];
   c.seq = Math.max(0, Math.round(num(c.seq, 0)));
   c.favor = clamp(Math.round(num(c.favor, 0)), 0, 100);
@@ -69,7 +71,22 @@ function ensure(s){
     if(['在侧','外出','被收买'].indexOf(f.status) < 0) f.status = '在侧';
     f.trouble = String(f.trouble || '');
   });
-  c.disciples = c.disciples.filter(x => x && typeof x === 'object').slice(0, CAP.disciples);
+  const legacySect = c.disciples.filter(x => x && typeof x === 'object' && x.sourceSectId);
+  c.disciples = c.disciples.filter(x => x && typeof x === 'object' && !x.sourceSectId).slice(0, CAP.disciples);
+  if(legacySect.length){
+    const have = new Set(c.sectDisciples.map(x => x && x.sourceSectId).filter(Boolean));
+    legacySect.forEach(d => { if(d.sourceSectId && !have.has(d.sourceSectId)){ c.sectDisciples.push(d); have.add(d.sourceSectId); } });
+  }
+  c.sectDisciples = c.sectDisciples.filter(x => x && typeof x === 'object').slice(0, CAP.sectDisciples);
+  c.sectDisciples.forEach(d => {
+    d.id = String(d.id || '');
+    d.sourceSectId = String(d.sourceSectId || d.id || '');
+    d.name = String(d.name || '宗门弟子');
+    if(DIS_TALENT.indexOf(d.talent) < 0) d.talent = '废柴';
+    d.loyalty = clamp(Math.round(num(d.loyalty, 50)), 0, 100);
+    d.power = Math.max(1, Math.round(num(d.power, 1) * 10) / 10);
+    d.alive = d.alive !== false;
+  });
   c.disciples.forEach(d => {
     d.id = String(d.id || '');
     d.name = String(d.name || '徒弟');
@@ -97,13 +114,126 @@ function logCrew(s, c, text, tag){
 function findRed(c, id){ return c.reds.find(r => r && r.id === id) || null; }
 function findFollower(c, id){ return c.followers.find(f => f && f.id === id) || null; }
 function findDisciple(c, id){ return c.disciples.find(d => d && d.id === id) || null; }
-
-function visible(s){
+function bondsStore(s){
+  try { if(window.V8Bonds && typeof V8Bonds.ensure === 'function') return V8Bonds.ensure(s); } catch(_){}
+  if(!s.v8Bonds || typeof s.v8Bonds !== 'object' || Array.isArray(s.v8Bonds)) s.v8Bonds = { people:{}, history:[], seq:0, lastMonth:0 };
+  const b = s.v8Bonds;
+  if(!b.people || typeof b.people !== 'object' || Array.isArray(b.people)) b.people = {};
+  if(!Array.isArray(b.history)) b.history = [];
+  b.seq = Math.max(0, Math.round(num(b.seq, 0)));
+  b.lastMonth = Math.max(0, Math.round(num(b.lastMonth, 0)));
+  return b;
+}
+function bondId(kind, who){
+  const prefix = kind === 'red' ? 'v9red' : kind === 'follower' ? 'v9fol' : 'v9dis';
+  const raw = String(who && (who.sourceSectId || who.id) || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+  return prefix + '_' + (raw || 'person');
+}
+function bondRelation(kind, who){
+  return kind === 'red' ? num(who.favor, 0) : num(who.loyalty, 0);
+}
+function bondFaction(kind, who){
+  if(kind === 'red') return String(who.archetype || '红颜');
+  if(kind === 'follower') return String((who.origin || '散修') + (who.specialty ? '·' + who.specialty : ''));
+  return String((who.quality || who.talent || '师门') + '徒弟');
+}
+function bondStatus(kind, who){
+  if(kind === 'red') return String(who.stage || '相识') + (who.trouble ? ' · ' + who.trouble : '');
+  if(kind === 'follower') return String(who.status || '在侧') + (who.trouble ? ' · ' + who.trouble : '');
+  return String(who.stage || '入门') + (who.trouble ? ' · ' + who.trouble : '');
+}
+function syncBond(s, kind, who, note, tag){
+  const b = bondsStore(s);
+  if(!b || !who) return null;
+  const id = bondId(kind, who);
+  const now = nowMonth(s);
+  let p = b.people[id];
+  if(!p || typeof p !== 'object' || Array.isArray(p)){
+    p = b.people[id] = {
+      id, name:String(who.name || '班底'), faction:bondFaction(kind, who),
+      relationScore:0, relation:0, favors:0, grudges:0, memory:[], alive:who.alive !== false,
+      firstMet:now, lastSeen:now, status:'', echo:null
+    };
+  }
+  p.name = String(who.name || p.name || '班底');
+  p.faction = bondFaction(kind, who);
+  p.relationScore = clamp(Math.round(bondRelation(kind, who)), -100, 100);
+  p.relation = p.relationScore;
+  p.alive = who.alive !== false;
+  p.lastSeen = now;
+  p.status = bondStatus(kind, who);
+  if(who.sourceSectId) p.sectId = String(who.sourceSectId);
+  if(!Array.isArray(p.memory)) p.memory = [];
+  p.favors = Math.max(0, Math.round(num(p.favors, 0)));
+  p.grudges = Math.max(0, Math.round(num(p.grudges, 0)));
+  if(note){
+    const t = String(tag || '班底');
+    if(/恩|情|送礼|道侣|收服/.test(t)) p.favors += 1;
+    if(/吃醋|仇|怨/.test(t)) p.grudges += 1;
+    pushCap(p.memory, { at:now, text:String(note).slice(0, 90), tag:t }, 12);
+    pushCap(b.history, { at:now, id, tag:t, text:String(note).slice(0, 90) }, 60);
+  } else {
+    trimEnd(p.memory, 12);
+  }
+  const keys = Object.keys(b.people);
+  if(keys.length > 160) keys.slice(0, keys.length - 160).forEach(k => delete b.people[k]);
+  return p;
+}
+function syncCrewBonds(s, c){
+  c.reds.forEach(r => syncBond(s, 'red', r));
+  c.followers.forEach(f => syncBond(s, 'follower', f));
+  c.disciples.forEach(d => syncBond(s, 'disciple', d));
+  c.sectDisciples.forEach(d => syncBond(s, 'disciple', d));
+}
+function sectTalent(d){
+  return d && (d.quality === 'tianjiao' || d.quality === 'hongyan' || d.qualityName === '天骄') ? '天骄' : '废柴';
+}
+function sectPower(d){
+  return Math.max(1, Math.round((num(d && d.skill, 10) / 10 + num(d && d.realm, 0) * 2) * 10) / 10);
+}
+function onSectDisciple(s, d){
+  s = stateNow(s);
+  if(!s || !d) return null;
   const c = ensure(s);
-  if(!c) return false;
+  const sid = String(d.id || d.name || '');
+  if(!sid) return null;
+  let row = c.sectDisciples.find(x => x && x.sourceSectId === sid) || null;
+  if(!row){
+    if(c.sectDisciples.length >= CAP.sectDisciples) return null;
+    row = {
+      id:'sect_' + sid, name:String(d.name || '宗门弟子'), talent:sectTalent(d),
+      loyalty:clamp(Math.round(num(d.loyalty, 50)), 0, 100), power:sectPower(d),
+      stage:'入门', alive:d.alive !== false, trouble:'', sourceSectId:sid, quality:String(d.quality || 'normal')
+    };
+    c.sectDisciples.push(row);
+  } else {
+    row.name = String(d.name || row.name);
+    row.talent = sectTalent(d);
+    row.loyalty = clamp(Math.round(num(d.loyalty, row.loyalty || 50)), 0, 100);
+    row.power = sectPower(d);
+    row.alive = d.alive !== false;
+    row.quality = String(d.quality || row.quality || 'normal');
+  }
+  syncBond(s, 'disciple', row);
+  return row;
+}
+function syncSectDisciples(s, c){
+  try {
+    if(!window.V9Sect || typeof V9Sect.ensure !== 'function') return;
+    const x = V9Sect.ensure(s);
+    arr(x && x.disciples).forEach(d => { if(d) onSectDisciple(s, d); });
+  } catch(_){}
+}
+
+function unlocked(s, c){
+  if(!s || !s.created || !c) return false;
   if(c.reds.length || c.followers.length || c.disciples.length) return true;
   try { if(window.V8Bonds && typeof V8Bonds.list === 'function' && V8Bonds.list(s).length) return true; } catch(_){}
+  try { if(window.V6Discovery && typeof V6Discovery.isFound === 'function' && V6Discovery.isFound(s, 'people')) return true; } catch(_){}
   return false;
+}
+function visible(s){
+  return unlocked(s, ensure(s));
 }
 
 function candidates(s){
@@ -144,18 +274,27 @@ function recruit(s, id){
   c.seq += 1;
   const base = 'cr' + c.seq;
   if(cand.kind === 'red'){
-    c.reds.push({ id:'red_' + base, name:cand.name, archetype:cand.archetype, favor:10, stage:'相识', alive:true, giftAt:0, talkAt:0, trouble:'', memory:[] });
+    const row = { id:'red_' + base, name:cand.name, archetype:cand.archetype, favor:10, stage:'相识', alive:true, giftAt:0, talkAt:0, trouble:'', memory:[] };
+    c.reds.push(row);
+    const text = '「' + cand.archetype + '」' + cand.name + ' 入了你的红颜册。';
     logCrew(s, c, cand.archetype + '「' + cand.name + '」入了你的红颜册。', '红颜');
-    return { ok:true, kind:'red', text:'「' + cand.archetype + '」' + cand.name + ' 入了你的红颜册。', gains:['红颜：' + cand.name], costs:['灵石 -' + cand.cost] };
+    syncBond(s, 'red', row, cand.archetype + '「' + cand.name + '」入了你的红颜册。', '收服');
+    return { ok:true, kind:'red', text, gains:['红颜：' + cand.name], costs:['灵石 -' + cand.cost] };
   }
   if(cand.kind === 'follower'){
-    c.followers.push({ id:'fol_' + base, name:cand.name, origin:cand.origin, specialty:cand.specialty, loyalty:45, power:2, level:1, alive:true, status:'在侧', trouble:'' });
+    const row = { id:'fol_' + base, name:cand.name, origin:cand.origin, specialty:cand.specialty, loyalty:45, power:2, level:1, alive:true, status:'在侧', trouble:'' };
+    c.followers.push(row);
+    const text = cand.origin + '「' + cand.name + '」纳头便拜，成了你的追随者。';
     logCrew(s, c, cand.origin + '「' + cand.name + '」纳头便拜，成了你的追随者。', '追随者');
-    return { ok:true, kind:'follower', text:cand.origin + '「' + cand.name + '」纳头便拜，成了你的追随者。', gains:['追随者：' + cand.name], costs:['灵石 -' + cand.cost] };
+    syncBond(s, 'follower', row, cand.origin + '「' + cand.name + '」纳头便拜，成了你的追随者。', '收服');
+    return { ok:true, kind:'follower', text, gains:['追随者：' + cand.name], costs:['灵石 -' + cand.cost] };
   }
-  c.disciples.push({ id:'dis_' + base, name:cand.name, talent:cand.talent, loyalty:55, power:1, stage:'入门', alive:true, trouble:'' });
+  const row = { id:'dis_' + base, name:cand.name, talent:cand.talent, loyalty:55, power:1, stage:'入门', alive:true, trouble:'' };
+  c.disciples.push(row);
+  const text = cand.talent + '「' + cand.name + '」拜入你门下。';
   logCrew(s, c, cand.talent + '「' + cand.name + '」拜入你门下。', '徒弟');
-  return { ok:true, kind:'disciple', text:cand.talent + '「' + cand.name + '」拜入你门下。', gains:['徒弟：' + cand.name], costs:['灵石 -' + cand.cost] };
+  syncBond(s, 'disciple', row, cand.talent + '「' + cand.name + '」拜入你门下。', '收服');
+  return { ok:true, kind:'disciple', text, gains:['徒弟：' + cand.name], costs:['灵石 -' + cand.cost] };
 }
 
 function talk(s, id){
@@ -173,6 +312,7 @@ function talk(s, id){
   c.favor = clamp(c.favor + 1, 0, 100);
   pushCap(r.memory, { at:now, text:'月下对谈，好感 +' + gain }, 12);
   logCrew(s, c, '与「' + r.name + '」对谈，好感 +' + gain + '（' + r.stage + '）', '互动');
+  syncBond(s, 'red', r, '与「' + r.name + '」对谈，好感 +' + gain + '（' + r.stage + '）', '交心');
   return { ok:true, text:'与「' + r.name + '」对谈半日，好感 +' + gain + '。', gains:['好感 +' + gain], costs:['耗时 1 月'] };
 }
 
@@ -191,6 +331,7 @@ function gift(s, id){
   syncStage(r);
   pushCap(r.memory, { at:now, text:'收下你的礼，好感 +10' }, 12);
   logCrew(s, c, '给「' + r.name + '」送了礼，好感 +10（' + r.stage + '）', '送礼');
+  syncBond(s, 'red', r, '给「' + r.name + '」送了礼，好感 +10（' + r.stage + '）', '送礼');
   return { ok:true, text:'「' + r.name + '」收下你的礼，好感 +10。', gains:['好感 +10'], costs:['灵石 -30'] };
 }
 
@@ -207,6 +348,7 @@ function confess(s, id){
   r.stage = '道侣';
   r.favor = clamp(r.favor + 10, 0, 100);
   logCrew(s, c, '你与「' + r.name + '」结为道侣，诸天传为美谈。', '道侣');
+  syncBond(s, 'red', r, '你与「' + r.name + '」结为道侣，诸天传为美谈。', '道侣');
   try { if(window.V9Hype && V9Hype.onHype) V9Hype.onHype(s, '红颜', '大', '道侣结成'); } catch(_){}
   return { ok:true, text:'你与「' + r.name + '」结为道侣！', gains:['道侣：' + r.name, '战斗助战 +8%'], costs:['灵石 -200'] };
 }
@@ -226,6 +368,7 @@ function rescue(s, id){
   if(d){ d.loyalty = clamp(d.loyalty + 15, 0, 100); }
   c.favor = clamp(c.favor + 3, 0, 100);
   logCrew(s, c, '「你动我的人？」你出手替「' + who.name + '」打脸，当众镇场。', '打脸');
+  syncBond(s, r ? 'red' : f ? 'follower' : 'disciple', who, '「你动我的人？」你出手替「' + who.name + '」打脸，当众镇场。', '救场');
   try { if(window.V9Hype && V9Hype.onHype) V9Hype.onHype(s, '打脸', '中', '护短打脸'); } catch(_){}
   return { ok:true, text:'「你动我的人？」你出手替「' + who.name + '」打脸，当众镇场！', gains:[who.name + ' 好感/忠诚 +15'], costs:['气血 -10'] };
 }
@@ -242,6 +385,7 @@ function winBack(s, id){
   f.status = '在侧';
   f.loyalty = 55;
   logCrew(s, c, '你花 100 灵石把「' + f.name + '」从收买者手里赎了回来。', '挽回');
+  syncBond(s, 'follower', f, '你花 100 灵石把「' + f.name + '」从收买者手里赎了回来。', '挽回');
   return { ok:true, text:'你把「' + f.name + '」赎了回来，他跪地认错。', gains:['追随者回归'], costs:['灵石 -100'] };
 }
 
@@ -256,6 +400,7 @@ function soothe(s, id){
   c.jealousy = clamp(c.jealousy - 20, 0, 100);
   r.favor = clamp(r.favor + 2, 0, 100);
   logCrew(s, c, '你哄好了「' + r.name + '」，后院火气消了些。', '安抚');
+  syncBond(s, 'red', r, '你哄好了「' + r.name + '」，后院火气消了些。', '安抚');
   return { ok:true, text:'你哄好了「' + r.name + '」，吃醋值 -20。', gains:['吃醋 -20'], costs:['灵石 -10'] };
 }
 
@@ -265,9 +410,14 @@ function tick(s, now){
   const c = ensure(s);
   const m = Math.max(1, Math.round(num(now, nowMonth(s))));
   if(c.lastTick >= m) return 0;
+  if(!unlocked(s, c)){
+    c.lastTick = m;
+    return 0;
+  }
   c.lastTick = m;
   const seed = seedOf(s);
   let changed = 0;
+  syncSectDisciples(s, c);
   c.reds.forEach(r => {
     if(!r.alive) return;
     if(r.favor < 100 && r.stage !== '道侣' && unit(seed, 'red:' + r.id + ':' + m) < 0.5){
@@ -276,10 +426,12 @@ function tick(s, now){
       changed++;
     }
   });
+  let dividend = 0;
   c.followers.forEach(f => {
     if(!f.alive || f.status === '被收买') return;
     f.power = Math.round((num(f.power, 1) + 0.2) * 10) / 10;
     if(m % 12 === 0 && f.level < 20){ f.level += 1; changed++; }
+    if(f.specialty === '经商' && f.status === '在侧') dividend += Math.max(1, Math.round(1 + f.level * 0.6 + num(f.loyalty, 0) * 0.02));
   });
   c.disciples.forEach(d => {
     if(!d.alive) return;
@@ -287,6 +439,11 @@ function tick(s, now){
     if(d.stage === '入门' && d.power >= 3) d.stage = '成长';
     if(d.stage === '成长' && d.power >= 8) d.stage = '出师';
   });
+  if(dividend > 0){
+    s.stones = Math.max(0, Math.round(num(s.stones, 0) + dividend));
+    logCrew(s, c, '经商班底送来商路分红：灵石 +' + dividend, '分红');
+    changed++;
+  }
   if(c.followers.length < CAP.followers && unit(seed, 'join:' + m) < 0.12){
     const name = pick(seed, 'joinname:' + m, FOL_NAMES);
     c.followers.push({ id:'fol_j' + m, name, origin:pick(seed, 'joinorg:' + m, FOL_ORIGIN), specialty:pick(seed, 'joinspec:' + m, FOL_SPEC), loyalty:45, power:2, level:1, alive:true, status:'在侧', trouble:'' });
@@ -320,26 +477,62 @@ function tick(s, now){
       changed++;
     }
   });
+  if(changed) syncCrewBonds(s, c);
   return changed;
 }
 
 function support(s){
   const c = ensure(s);
-  if(!c) return { power:0, guard:0, list:[] };
-  let power = 0, guard = 0;
+  if(!c) return { power:0, guard:0, trade:0, alchemy:0, charm:0, list:[] };
+  let power = 0, guard = 0, trade = 0, alchemy = 0, charm = 0;
   const list = [];
   c.reds.forEach(r => {
     if(!r.alive) return;
     if(r.stage === '道侣'){ power += 0.08; list.push(r.name + '（道侣）'); }
     else if(r.stage === '倾心'){ power += 0.04; list.push(r.name); }
+    if(r.archetype === '丹师'){ alchemy += 0.02 + r.favor * 0.0003; list.push(r.name + '（丹道）'); }
+    if(r.stage === '道侣' || r.stage === '倾心') charm += 0.01;
   });
   c.followers.forEach(f => {
     if(!f.alive || f.status !== '在侧') return;
     if(f.specialty === '战斗'){ power += 0.05 + f.level * 0.01; list.push(f.name); }
-    else if(f.specialty === '打探'){ guard += 0.03; }
+    else if(f.specialty === '打探'){ guard += 0.03; list.push(f.name + '（打探）'); }
+    else if(f.specialty === '经商'){ trade += 0.03 + f.level * 0.006 + f.loyalty * 0.0002; list.push(f.name + '（商路）'); }
+    else if(f.specialty === '炼丹'){ alchemy += 0.03 + f.level * 0.006 + f.loyalty * 0.0002; list.push(f.name + '（丹道）'); }
   });
-  c.disciples.forEach(d => { if(d.alive) power += 0.02; });
-  return { power:Math.min(0.5, Math.round(power * 100) / 100), guard:Math.min(0.2, Math.round(guard * 100) / 100), list };
+  c.disciples.forEach(d => {
+    if(!d.alive) return;
+    power += 0.02;
+    list.push(d.name + '（徒弟）');
+  });
+  c.sectDisciples.forEach(d => {
+    if(!d.alive) return;
+    power += 0.02;
+    list.push(d.name + '（宗门弟子）');
+  });
+  return {
+    power:Math.min(0.5, Math.round(power * 100) / 100),
+    guard:Math.min(0.2, Math.round(guard * 100) / 100),
+    trade:Math.min(0.2, Math.round(trade * 100) / 100),
+    alchemy:Math.min(0.2, Math.round(alchemy * 100) / 100),
+    charm:Math.min(0.2, Math.round(charm * 100) / 100),
+    list
+  };
+}
+function onAuctionGift(s, lot){
+  s = stateNow(s);
+  if(!s || !s.created || !lot || lot.trueQuality === 'fake') return null;
+  const c = ensure(s);
+  const red = c.reds.filter(r => r && r.alive).slice().sort((a, b) => num(b.favor, 0) - num(a.favor, 0) || String(a.id).localeCompare(String(b.id)))[0];
+  if(!red) return null;
+  const gain = lot.kind === 'pill' || lot.kind === 'herb' ? 8 : 5;
+  red.favor = clamp(red.favor + gain, 0, 100);
+  syncStage(red);
+  const text = '你把拍得的「' + lot.name + '」转赠给「' + red.name + '」，好感 +' + gain + '。';
+  pushCap(red.memory, { at:nowMonth(s), text:text.slice(0, 80) }, 12);
+  logCrew(s, c, text, '拍卖送礼');
+  syncBond(s, 'red', red, text, '送礼');
+  return { ok:true, gain:'红颜「' + red.name + '」好感 +' + gain, text:' ' + text };
 }
 
 function list(s){
@@ -389,6 +582,7 @@ function openPanel(){
 }
 
 window.V9Crew = {
-  version:'9.0.0', ensure, tick, visible, candidates, recruit, talk, gift, confess, rescue, winBack, soothe, support, list, panelHtml, openPanel
+  version:'9.0.0', ensure, tick, visible, candidates, recruit, talk, gift, confess, rescue, winBack, soothe, support, list,
+  onSectDisciple, onAuctionGift, panelHtml, openPanel
 };
 })();

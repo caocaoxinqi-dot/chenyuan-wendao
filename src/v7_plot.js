@@ -37,20 +37,26 @@ function buildTemplates(rows, worldOnly){
   const defaults = { minor:11, normal:8, important:6, payoff:5 };
   return rows.map(row => {
     const id = row[0], cat = row[1], tier = row[2], title = row[3], text = row[4], opt = row[5] || {}, raw = row[6] || [];
-    const choices = raw.map(c => {
+    const sweet = SWEET_CORE[id] || ['震惊', text];
+    const hype = [sweet[0]].concat((sweet[2] || []).filter(Boolean));
+    const sweetTitle = makeSweetTitle(title, sweet[0], id);
+    const sweetText = makeSweetText(id, tier, sweet[1] || text);
+    const choices = raw.map((c, ci) => {
       const gain = String(c[1] || '线索 +1');
       const cost = String(c[2] || '耗时一月');
       const fx = (c[3] && typeof c[3] === 'object') ? c[3] : inferFx(gain, cost);
       let thread = null;
       if(c[4]) thread = { kind:c[4][0] || 'clue', label:c[4][1] || title + '余波', text:c[4][2] || ((c[4][1] || title) + '会在三至八月内回响。') };
-      return { label:c[0], sub:'得：' + gain + ' · 失：' + cost, gains:[gain], costs:[cost], effects:fx, thread };
+      const choice = { label:makeSweetChoice(c[0], ci, sweet[0]), sub:'爽点：' + gain + ' · 代价：' + cost, gains:[gain], costs:[cost], effects:fx, thread };
+      choice.result = makeSweetResult(choice, tier);
+      return choice;
     });
     if(choices.length && !choices.some(c => c.thread)){
       choices[choices.length - 1].thread = { kind:'clue', label:title + '余波', text:'此事未了，三至八月内必有回响。' };
     }
     const situation = opt.sit || [['目标', title], ['代价', choices[0] ? choices[0].costs[0] : '承担后果']];
     return {
-      id, cat, tier, title, text,
+      id, cat, tier, title:sweetTitle, text:sweetText, hype,
       weight:opt.w || defaults[tier] || 8,
       ageMin:opt.age ? opt.age[0] : 0,
       ageMax:opt.age ? opt.age[1] : 999999,
@@ -60,6 +66,178 @@ function buildTemplates(rows, worldOnly){
       situation, choices
     };
   });
+}
+
+const HYPE_TAGS = ['打脸','装逼','暴富','越级','收服','震惊','奇遇','捡漏','红颜','小弟'];
+const SWEET_FILL = {
+  minor:['你反手打脸！','对面脸都绿了。','全场瞬间死寂。','叮！爽点到账。','围观的人全傻了。','他当场改口。','看客齐齐后退。','这波直接拿捏。'],
+  normal:['你当场加码！','他脸都绿了。','底牌当场拍碎。','围观的人全傻了。','叮！好处到手。','对方只能认栽。','没人敢再小看你。','长老当场改口。','天骄脸色惨白。','看客纷纷让路。'],
+  important:['你一步不退。','底牌当场碾碎。','围观者齐齐后退。','对方脸色惨白。','全场没人敢出声。','这一波，脸打得太响。','长老当场改口。','天骄双膝砸地。','看客纷纷让路。','重宝自己飞进怀里。','这一战，你彻底立威。','从此没人敢小看你。','他一口气没接上来。','满场都在喊你的名字。'],
+  payoff:['你抬手就是帝经。','对方底牌当场炸碎。','全场瞬间死寂。','叮！重宝主动飞来。','仇家跪地认栽。','围观者集体失声。','这一战，你名动诸天。','天骄双膝砸地。','长老当场改口。','看客齐齐低头。','重宝自己认你为主。','仇家连头都不敢抬。','你一脚踩碎旧规矩。','满城都在传你的名字。','这一界，从此你说了算。','对方连报复都不敢想。','机缘自己撞进你怀里。','全场只剩倒吸凉气。']
+};
+const SWEET_TITLE_TAIL = { 打脸:'当场打脸', 装逼:'装到全场跪', 暴富:'一夜暴富', 越级:'越级碾压', 收服:'当场收服', 震惊:'全场震惊', 奇遇:'机缘送上门', 捡漏:'白菜价捡漏', 红颜:'红颜倾心', 小弟:'小弟纳头便拜' };
+const SWEET_CORE = {
+  p_child_fever:['收服','幼弟高热，药铺却只认你手里最后一只旧木匣。'],
+  p_child_words:['奇遇','旧纸上的字没人认得，先生却愿教你半日。'],
+  p_child_road:['奇遇','你在镇外走错路，石阶尽头却有一座废亭。'],
+  p_child_lamp:['打脸','家里最后一盏灯裂了，掌柜偏说补不起。'],
+  p_child_boat:['捡漏','河水冲走半袋粮，木盆却卡在下游暗桩。'],
+  p_teen_rival:['打脸','晒谷场立起战台，镖局少年当众点你名字，身后三人堵住退路。'],
+  p_teen_letter:['奇遇','旧书摊掉出一封写给亡者的信，摊主脸色一变伸手就抢。'],
+  p_teen_rain:['收服','暴雨压到田头，邻家只剩老婆婆，自家谷子也有一半没收。'],
+  p_youth_debt:['打脸','灰衣人拿旧欠条堵门，说你父亲欠五十两，半条街都围过来。'],
+  p_adult_trade:['暴富','商队在城门外停了三天，货箱全空，领队却不敢走。'],
+  p_adult_omen:['奇遇','镇外河水倒流三日，上游漂来刻字的求救木板。'],
+  p_old_enemy:['打脸','旧敌托人带话：三日后断你灵脉，染血短刀插在你桌上。'],
+  p_secret_realm:['捡漏','秘境石门只响一声铜铃，门后有人先到，机关也开始转动。'],
+  p_old_friend:['收服','故人半夜敲三下门，浑身是血，手里攥着半张丹方，追兵就在巷口。'],
+  p_causal_debt:['暴富','二十年前你受过一碗饭，如今那户人家被债主堵门。'],
+  p_fate_choice:['奇遇','荒山裂开一扇光门，只开一炷香，门内剑鸣丹气齐飞。'],
+  p_sect_task:['打脸','执事把黑令牌拍在桌上：去矿脉收账，收不齐就别回山。'],
+  p_trade_contract:['暴富','商会递来半份契约，另一半要你拿命去押，签了就是三年商路专权。'],
+  p_sect_reform:['打脸','堂口长老当众摔了你的令符，说你资历不够，身后弟子都在看。'],
+  p_trade_robbed:['打脸','商队的货在青石岭被劫，押货人却活着回来，鞋底干净得可疑。'],
+  p_disaster_drought:['暴富','大旱第三月，镇上最后一口井见底，豪绅把井围了。'],
+  p_chance_herb:['捡漏','崖边灵草将谢，下面盘着赤鳞蛇，过路丹师却愿出高价。'],
+  p_adult_friend_wedding:['打脸','故人大婚，席上来了讨债的世家子，当众要你替新人作保。'],
+  p_adult_orphan:['小弟','门口多了个孩子，怀里揣着半块玉牌，说是故人临终托付。'],
+  p_adult_alchemy_market:['暴富','药铺只剩最后一株雪莲，门外躺着等药救命的散修，富商却出三倍价。'],
+  p_old_echo_letter:['奇遇','旧信使送来迟到十年的回信，信里只有一个地名和一枚钥匙。'],
+  p_trade_salt:['暴富','私盐船底有暗格，船主只肯让熟人碰，里头封着一箱灵石。'],
+  p_adult_inn_rumor:['捡漏','客栈里有人说城主府丢了帝经残页，邻桌刀客正盯着你的玉匣。'],
+  p_adult_ferry:['打脸','渡船只剩一个位置，岸边还有一对母子，船家催你上船。'],
+  p_old_enemy_trace:['打脸','巷墙多了三道血色刻痕，墙根留着半枚新鞋印。'],
+  p_youth_gate:['奇遇','夜半院中裂开一线星门，门后有人念出你的名字，灰袍人已封住巷口。'],
+  p_youth_sect:['收服','山门执事把三块玉牌摆在石亭，说今日只收肯担事的人。'],
+  p_secret_realm_deep:['捡漏','地宫铜铃自己响了一声，门后已有脚步声停在第二道机关前。'],
+  p_fate_choice_deep:['奇遇','荒山裂开一扇金门，门内剑鸣丹气冲出，旧敌追兵已封住山口。'],
+  p_sect_task_deep:['打脸','执事把黑令牌拍在桌上：矿脉三月没交灵石，长老却一直压着账。'],
+  p_sect_reform_deep:['打脸','堂口长老当众摔碎你的令符，说你资历浅，十二名弟子没人敢出声。'],
+  p_sect_rival_sabotage:['打脸','丹房炸炉，药渣里多了一味相冲的赤硝，守炉弟子却失踪了。'],
+  p_minor_market_stone:['打脸','坊市执事捏着灵石冷笑：『假的。』'],
+  p_minor_bandit_toll:['打脸','黑风寨收三十灵石，你兜里只有十二。'],
+  p_minor_shop_credit:['收服','药铺掌柜把账本推来，说再赊就抵药炉。'],
+  p_minor_arena_bet:['打脸','擂台边有人押你三招必败，赌注摆了一桌。'],
+  p_minor_sect_errand:['打脸','执事丢来一袋灵石，要你清掉后山妖兽。'],
+  p_minor_realm_ticket:['捡漏','秘境入口只认十块灵石，守门人却在打瞌睡。'],
+  p_minor_inn_wind:['奇遇','邻桌低声说城主府丢了帝经残页，还看了你一眼。'],
+  p_minor_enemy_letter:['打脸','旧敌来信：三日后取你灵脉，字迹张狂。'],
+  p_minor_friend_grain:['收服','故人揭不开锅，来借一袋灵米，门外还站着孩子。'],
+  p_minor_drought_well:['打脸','大旱，豪绅围了最后一口井，百姓堵在门外。'],
+  p_minor_causal_bowl:['奇遇','二十年前一碗饭，如今恩人上门借十灵石。'],
+  p_minor_beast_road:['越级','赤狼堵住山道，商队愿出二十灵石买路。'],
+  p_minor_field_water:['打脸','灵田缺水，邻家却截了上游，还笑你没本事。'],
+  p_minor_auction_miss:['捡漏','夜拍散场，有人把一只旧匣当废品卖十灵石。'],
+  p_minor_furnace_fire:['收服','邻家丹炉熄火，愿出一块灵石借你的火。'],
+  p_minor_ferry_last:['暴富','渡口只剩一条船，船家张口就要加价十灵石。'],
+  p_minor_academy_debate:['装逼','书院公开论道，胜者得一页残经，众人都在看你。'],
+  p_minor_sect_recruit:['小弟','山门收徒，执事让你引荐一人，名额只有一个。'],
+  p_minor_cave_thief:['打脸','洞天灵草少了一株，脚印一路通往后山。'],
+  p_minor_weapon_ore:['捡漏','铁匠说你的兵器只差一块寒铁，旧矿却刚塌。'],
+  p_minor_pill_backlash:['奇遇','丹毒冲上经脉，手背浮起黑线，药师却笑了。'],
+  p_minor_beast_steal:['收服','灵宠偷吃了丹房灵药，嘴边还沾着药渣。'],
+  p_minor_stele_rub:['奇遇','荒碑上有半篇剑诀，拓字要花三十灵石。'],
+  p_minor_caravan_price:['打脸','商队把你的灵草压到半价，说别处没人收。'],
+  p_minor_bounty:['装逼','告示栏贴出你的悬赏，画像只差一道疤。'],
+  p_minor_friend_call:['收服','故人传信：『我在黑水城被扣。』'],
+  p_minor_lightning_field:['捡漏','夜雷劈了灵田，焦土里却冒出一点新芽。'],
+  p_minor_sect_fine:['打脸','执事说你坏了规矩，要扣三月月俸。'],
+  p_minor_realm_collapse:['暴富','地宫突然塌方，前方有人喊救命，宝光也露了一角。'],
+  p_minor_luck_gate:['奇遇','山崖石缝里闪过一道金光，只露出一角残页。'],
+  p_payoff_arena:['打脸','擂台天骄一剑压来，满场都等你跪下，帝经却在你体内自行运转。'],
+  p_payoff_deal:['捡漏','拍卖师把残页喊到三百灵石，满场都在看你，你却只报了一百。'],
+  p_payoff_sect:['打脸','长老带人堵住洞府，要你交出刚得的灵脉，令符已经压到你面前。'],
+  p_payoff_dan:['装逼','丹炉炸响三次，药师笑你连火都控不住，第三声雷却在炉内炸开。'],
+  p_payoff_artifact:['装逼','铁匠说这块寒铁废了，绝炼不出器灵，你点火开炉，炉中忽然响起剑鸣。'],
+  p_payoff_enemy:['越级','旧敌带三名筑基修士堵住巷口，笑你连刀都拿不稳，你没退。'],
+  p_payoff_cave:['收服','灵田上空聚起黑云，灵宠在雷下抬头，偷菜管事却笑它只是畜生。'],
+  p_payoff_world:['越级','你踏入高危界域，守界人按法则压你跪下，帝经却忽然一转。'],
+  c_law_suppress:['越级','你刚踏出界门，此界法则就压住经脉，守界人的刀已经出鞘。'],
+  c_law_time:['奇遇','你在界门内走了三天，回到镇上已过三月，旧约过期，仇家堵门。'],
+  c_law_price:['暴富','同一块寒铁，本界卖二十灵石，此界只卖五块，摊主催你付钱。'],
+  c_law_faction:['打脸','城门执事横刀拦路，张口要三十灵石，身后商队都在看。'],
+  c_law_exit:['装逼','界门将合，守门人伸手要买路物，身后还站着两名城卫。'],
+  c_law_gate:['奇遇','界门只开一炷香，门后有人招手，门外仇家已到。'],
+  c_qingming_sword:['装逼','万剑碑林里一柄古剑自己出鞘，剑尖指向你，剑宗弟子冷眼等着。'],
+  c_yaogu_blood:['打脸','妖庭使者把骨碗推到你面前，要一滴心头血换通行。'],
+  c_xingxu_core:['奇遇','陨星海中央悬着半熄星核，观星者说碰它会被星辉灼穿。'],
+  c_huangquan_pact:['打脸','渡口旧约上浮出你的名字，摆渡人催你按手印。'],
+  c_taichu_edict:['装逼','万仙台残诏当空展开，帝威压得众人跪伏，守诏者盯着你。'],
+  c_wugou_lotus:['捡漏','莲池中央浮着一颗舍利，扫地僧低头不拦，池边丹师都在看你。'],
+  c_jiashi_patrol:['装逼','巡逻机甲举枪喝问编号，枪口已经锁住你的眉心。'],
+  c_mofa_contract:['装逼','星塔要你念一句誓言换法力，塔下法师都在等你开口。'],
+  c_honghuang_beast:['越级','补天遗族把三枚骨牌摆在你面前，骨牌下压着凶兽锁链。'],
+  c_wudao_stairs:['打脸','守擂人横枪拦在阶顶，笑你连第一阶都上不去，阶下已经开赌。'],
+  c_shikong_sew:['奇遇','守时者把逆命针塞给你，说能缝住一段将断的因果，代价是另一段裂开。'],
+  c_haiyang_altar:['奇遇','古殿祭司要你放一件带血之物上祭坛，潮水已经漫到脚踝。'],
+  c_xuwang_mirror:['打脸','虚妄之镜里走出一个更完美的你，镜中人伸手要换你的人生。'],
+  c_xuwang_heart:['打脸','守镜人说心魔只能在镜中斩落，镜里浮出你最不愿承认的一幕。'],
+  c_xingxu_map:['捡漏','观星古台上只剩半架星盘，指针死死指着星核，老人却愿教你用法。'],
+  c_wugou_sand:['捡漏','梵音沙海里经声不断，沙下压着一只刻着你熟悉纹样的木鱼。'],
+  c_huangquan_paper:['奇遇','无灯渡口停着一只纸船，摆渡人说能渡一段因果回本界，只是船回不来。'],
+  c_taichu_ruins:['装逼','太初帝庭废墟里，残诏悬在断柱之间，廊下站着一个很像故人的残念。'],
+  c_jiashi_scrap:['捡漏','废铁商队推来半台报废机甲，说核心还完好，愿换你手里一件本界兵器。'],
+  p_world_time:['奇遇','你只去了别界三天，回来却已过三月，故人病重，仇家正等你一个说法。'],
+  p_world_resource:['暴富','你把一件别界灵物带回本界，灵物当夜低鸣，城主府的人已经来敲门。'],
+  c_mingtu_dao_fan:['打脸','初入青冥剑界，剑宗天骄以剑域压你下跪，围观弟子笑你握不稳剑。'],
+  c_yaogu_blood_press:['收服','妖庭少主放出血脉威压，逼你交出洞天灵宠，百妖伏地。'],
+  c_xingxu_star_forge:['装逼','观星者断言你没有器骨，没人肯借炉给你，你以星髓点火。'],
+  c_huangquan_contract_backfire:['打脸','黄泉渡主把命契拍在你面前，要你按手印抵前世债，亡魂都在等你跪。'],
+  c_taichu_edict_snatch:['奇遇','太初帝界，守诏者命你跪接残诏，帝威压得整条玉阶都在响。'],
+  c_wugou_pill_tribulation:['装逼','无垢佛界药师笑你炼不出三品丹，把裂炉推到你面前，你点火。'],
+  c_jiashi_core_reverse:['装逼','机甲残界，军团编号锁死你的气血，三台机甲举枪逼你跪下。'],
+  c_mofa_word_trial:['打脸','浮空学院里，法师以言灵逼你认输，星塔威压让你开不了口。'],
+  c_honghuang_beast_roar:['收服','洪荒凶界，凶兽王以血脉压你跪下，兽群围成死圈。'],
+  c_wudao_step_slaughter:['越级','武道天阶上，守擂人连败你三场，第四场当众笑你凡骨不配登阶。'],
+  c_shikong_debt_break:['打脸','时之裂隙，守时者拿寿元债契逼你画押，说你欠的时间必须当场还。'],
+  c_xuwang_heart_break:['打脸','虚妄之镜里，镜中你劝你认命，说外面那个你早就输了。']
+};
+function sweetChars(v){ return [...String(v == null ? '' : v)].length; }
+function sweetCut(v, n){ const a = [...String(v == null ? '' : v)]; return a.length > n ? a.slice(0, n).join('') : a.join(''); }
+function makeSweetTitle(title, hype, id){
+  const base = String(title || '').replace(/[。！？!?]+$/g, '');
+  const tail = SWEET_TITLE_TAIL[hype] || '当场炸场';
+  return base + '，' + tail + '！';
+}
+function makeSweetChoice(label, index, hype){
+  const base = String(label || '出手').replace(/[。！？!?]+$/g, '');
+  const tail = ['，当场打脸！','，反手装一波！','，直接拿捏！','，全场震惊！'];
+  return base + tail[(hash(String(label || '') + '|' + index + '|' + hype) % tail.length)];
+}
+function makeSweetText(id, tier, hook){
+  const lim = { minor:[20,45], normal:[50,90], important:[100,160], payoff:[120,180] }[tier] || [20,180];
+  const fill = SWEET_FILL[tier] || SWEET_FILL.normal;
+  let out = String(hook || '').trim();
+  let idx = hash(String(id || 'sweet')) % fill.length;
+  if(tier === 'important' || tier === 'payoff'){
+    out += '\n' + fill[idx % fill.length];
+    idx++;
+  }
+  let tries = 0;
+  while(sweetChars(out) < lim[0] && tries < fill.length * 2){
+    const next = fill[idx % fill.length];
+    idx++;
+    tries++;
+    if(out.indexOf(next) >= 0 || sweetChars(out) + sweetChars(next) > lim[1]) continue;
+    out += next;
+  }
+  if(sweetChars(out) > lim[1]){
+    const a = [...out];
+    out = a.slice(0, lim[1]).join('');
+    const cut = Math.max(out.lastIndexOf('。'), out.lastIndexOf('！'), out.lastIndexOf('？'));
+    if(cut >= lim[0] - 1) out = out.slice(0, cut + 1);
+  }
+  while(sweetChars(out) < lim[0]) out += '！';
+  return out;
+}
+function makeSweetResult(choice, tier){
+  const base = { minor:5, normal:15, important:40, payoff:100 }[tier] || 5;
+  const label = sweetCut(String(choice && choice.label || '').split('，')[0], 8);
+  const gain = sweetCut(choice && choice.gains && choice.gains[0], 10);
+  const cost = sweetCut(choice && choice.costs && choice.costs[0], 8);
+  const gainText = /^得/.test(gain) ? gain : '得' + gain;
+  const costText = /^失/.test(cost) ? cost : '失' + cost;
+  return sweetCut('叮！' + label + '！' + gainText + '；' + costText + '。震惊值 +' + base, 50);
 }
 
 const TPL = buildTemplates([
@@ -703,6 +881,13 @@ function weightOf(s, t){
     }
   }
   if(s.v8Legacy && s.v8Legacy.pending && s.v8Legacy.pending.memory && cat === '故人') w *= 1.5;
+  if(s.v9Arena && window.V9Arena && typeof V9Arena.fame === 'function'){
+    try {
+      const fameWeight = Math.max(1, num(V9Arena.fame(s).eventWeight, 1));
+      if(t.tier === 'payoff' || t.stagePayoff || cat === '机缘' || cat === '因果回响') w *= fameWeight;
+      else if(t.tier === 'minor' || cat === '幼年' || cat === '少年') w /= fameWeight;
+    } catch(_){}
+  }
   return Math.max(0.01, w);
 }
 function pickFor(s, salt){
@@ -768,10 +953,14 @@ function current(s){
   const arc = p.arcs[p.arcs.length - 1];
   return { arc, tpl:BY_ID[arc.id] || null };
 }
-function shortResult(c, gains, costs){
+function shortResult(c, gains, costs, tier){
   if(c && c.result) return [...String(c.result)].slice(0, 50).join('');
-  const text = '得：' + (gains[0] || '局势推进') + '；失：' + (costs[0] || '付出代价');
-  return chars(text) > 50 ? [...text].slice(0, 49).join('') + '。' : text;
+  const base = { minor:5, normal:15, important:40, payoff:100 }[tier] || 5;
+  const label = sweetCut(String(c && c.label || '').split('，')[0], 8);
+  const gain = sweetCut(gains && gains[0] || '局势推进', 10);
+  const cost = sweetCut(costs && costs[0] || '付出代价', 8);
+  const text = '叮！' + label + '！' + (/^得/.test(gain) ? gain : '得' + gain) + '；' + (/^失/.test(cost) ? cost : '失' + cost) + '。震惊值 +' + base;
+  return [...text].slice(0, 50).join('');
 }
 function resolve(s, eventId, idx, meta){
   if(!/^v7_plot_event/.test(String(eventId || ''))) return null;
@@ -823,7 +1012,14 @@ function resolve(s, eventId, idx, meta){
   if(p.arcs.length > 4) p.arcs = p.arcs.slice(-4);
   scheduleNext(s);
   try { if(window.V8World && V8World.onPlotResolved) V8World.onPlotResolved(s, t.id, idx2, gains, costs); } catch(_){}
-  return { text:shortResult(c, gains, costs), gains, costs };
+  const resultText = shortResult(c, gains, costs, t.tier);
+  let hypeResult = null;
+  try {
+    if(window.V9Hype && typeof V9Hype.onHype === 'function'){
+      hypeResult = V9Hype.onHype(s, (t.hype && t.hype[0]) || t.cat, t.tier, resultText);
+    }
+  } catch(_){}
+  return { text:resultText, gains, costs, hype:hypeResult };
 }
 function applyFx(s, fx, gains, costs){
   if(!fx) return;
@@ -943,7 +1139,7 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
 else boot();
 
 window.V7Plot = {
-  version:'8.0.0', TPL, COSMOS_TPL, ALL, BY_ID, CATS, TIER_RANGES, ensure, arm, tick, pickFor, current, resolve, recycle,
+  version:'9.0.0', TPL, COSMOS_TPL, ALL, BY_ID, CATS, TIER_RANGES, HYPE_TAGS, ensure, arm, tick, pickFor, current, resolve, recycle,
   buildScene, mingtuHtml, sceneFor, available, weightOf, templateCount:ALL.length, cosmosCount:COSMOS_TPL.length,
   minorCount:ALL.filter(t => t.tier === 'minor').length,
   payoffCount:ALL.filter(t => t.tier === 'payoff').length,

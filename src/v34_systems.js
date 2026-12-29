@@ -178,11 +178,21 @@ const CULT_MODES = {
   insight: {id:'insight', name:'坐忘悟道', months:1.5, mult:0.14, desc:'每次历时 1 个半月 · 涤荡心魔、积攒悟性，稳中求破'}
 };
 
+function hypeCultivationMult(s){
+  try {
+    if(window.V9Hype && typeof V9Hype.bonuses === 'function'){
+      const mult = Number(V9Hype.bonuses(s || state).cultivation);
+      if(Number.isFinite(mult) && mult > 1) return mult;
+    }
+  } catch(_){}
+  return 1;
+}
+
 function gainForOnce(modeId){
   const m = CULT_MODES[modeId] || CULT_MODES.gentle;
   const v = ensureV34(state);
   const st = stats();
-  let mult = m.mult * st.qiMult * fortuneMul('cult');
+  let mult = m.mult * st.qiMult * fortuneMul('cult') * hypeCultivationMult(state);
   if(v.talismans && v.talismans.qi>0) mult *= (1 + Math.min(0.3, v.talismans.qi*0.1));
   if(state.homeOwned) mult *= (1 + (state.homeOwned.qiBonus||0));
   const qiMul = (state.homeOwned ? 1 : 1) * (1 + Math.min(0.12, (state.v34.insight||0)*0.0015));
@@ -269,7 +279,7 @@ function closedRetreat(months){
     if(state.mortalDead || effectiveRemain(state) <= 0) break;
     // 按月修炼：小境自动破（不走天劫，但第 9 层大境瓶颈留给玩家抉择）
     const mult = modeId==='surge' ? 0.22 : modeId==='insight' ? 0.13 : 0.115;
-    const g = Math.round(qiMax() * mult * stats().qiMult * 0.92);
+    const g = Math.round(qiMax() * mult * stats().qiMult * 0.92 * hypeCultivationMult(state));
     addQi(g);
     if(state.qi >= qiMax() && state.layer < 9){
       state.qi = Math.max(0, state.qi - qiMax()*0.08);

@@ -234,11 +234,12 @@ function originText(origin){
     const scene = def('scene', p.scene, 'courtyard');
     const omen = def('omen', p.omen, 'none');
     const arc = def('firstArc', p.firstArc, 'stranger');
-    return `${scene.sound}${scene.smell}${scene.touch}${scene.sight}一双温热的手把你托在怀里。${family.birth}${circ.birth || circ.text}${omen && omen.id !== 'none' ? omen.text : ''}${opening.detail}满月后，你总朝${region.landmark}张望。${arc.seed}`;
+    const omenText = omen && omen.id !== 'none' ? (omen.id === 'stargate' ? omen.text : '异象「' + omen.name + '」') : '';
+    return `${region.name}，${family.name}。窗外一声响，灵气冲进屋里，襁褓暖烘烘的。你刚落地，${family.object}“叮”地自己飞到枕边——天生异象，觉醒！${circ.name}。${omenText}${arc.seed}满月后，你死死盯住${region.landmark}，谁也不敢小看你。`;
   }
   if(!origin.familyId) return origin.openingText || '';
   const seasonName = ({spring:'春',summer:'夏',autumn:'秋',winter:'冬'})[origin.season] || '春';
-  return `${origin.openingText || ''}你降生在${origin.originName || '凡尘'}的一户${origin.familyName || '普通人家'}。${origin.familyText || ''}${origin.circumstanceText || ''}这是${seasonName}季，屋外只有寻常的风声，家里人把你裹进襁褓，轮流守到天亮。`;
+  return `${origin.openingText || ''}你降生在${origin.originName || '凡尘'}的一户${origin.familyName || '普通人家'}。窗外一声响，灵气冲进来，襁褓暖得发烫。叮！天赋觉醒！${origin.familyText || ''}${origin.circumstanceText || ''}这是${seasonName}季，谁也不敢小看你。`;
 }
 
 function earlyStoryletIds(s){
@@ -274,25 +275,25 @@ function birthChoices(s){
   const omen = d.omen;
   return [
     {
-      label:`循着${family.object}的声音，把手伸向身边的人`,
-      sub:`记住${family.name}的一点暖 · 代价：错过屋里另一件急事 · 历时 12 月`,
+      label:`抓住${family.object}！这宝贝认主了`,
+      sub:`得：${family.name}的机缘 · 失：错过屋里急事 · 12 月`,
       months:12,
-      text:`你攥住母亲衣角，${family.object}就在枕边轻轻碰响。${family.birth}灶间的急事催了两次，母亲没有起身。\n\n一年后，你学会扶着墙走到门边，仍会在听见那件旧物响动时回头。${d.region.landmark}的影子落在门槛上，家里人开始叫你的小名。`,
-      gains:['记住家中旧物的声音', `与${family.name}的牵绊 +1`, '代价：错过屋里另一件急事']
+      text:`你一把攥住${family.object}，它“叮”地亮起金光！母亲当场愣住：这孩子，天生认宝！一年后，你扶着墙走到门口，谁见了都说这娃不一般。`,
+      gains:['叮！机缘认主', `与${family.name}的牵绊 +1`, '代价：错过屋里急事']
     },
     {
-      label:`朝${d.region.landmark}的方向挣动，想看清门外`,
-      sub:`得到一条关于${arc.name}的线索 · 代价：受一点风寒 · 历时 12 月`,
+      label:`盯住${d.region.landmark}！门外有宝贝`,
+      sub:`得：${arc.name}线索 · 失：受一点风寒 · 12 月`,
       months:12,
-      text:`你朝窗纸透进来的那线光挣动，眼睛一直盯着${d.region.landmark}的方向。${d.scene.sound}父亲把窗推开一条缝，好让你看见外头。\n\n那一眼让你记住了一个陌生人的背影。夜里你发起低热，母亲抱了你半宿。退热后，你总爱朝门外张望，像在等谁回来。`,
-      gains:[`线索：${arc.name}`, '观察力 +1', '代价：幼时体弱']
+      text:`你死死盯住${d.region.landmark}，眼都不眨。窗外忽然闪过一道人影，像是在等你！夜里你发了点热，第二天一退烧就继续盯门外——这线索，绝不放过。`,
+      gains:['叮！线索到手', '观察力 +1', '代价：幼时体弱']
     },
     {
-      label:`在${omen.id === 'none' ? '满屋低语' : omen.name}里哭出声，让全家都围过来`,
-      sub:`让${family.name}记住这一夜 · 代价：欠下一份人情 · 历时 12 月`,
+      label:'哭！让全家都围过来护着你',
+      sub:`得：${family.name}偏爱 · 失：欠一份人情 · 12 月`,
       months:12,
-      text:`你忽然哭出声，屋里的低语一下子停了。${omen.id === 'none' ? '母亲把你抱到灯下，父亲去关紧门闩。' : omen.text}家里人围到榻前，谁也没有再提方才的争执。\n\n满月时，邻里送来一篮吃食，说那夜听见你的哭声便知道这家有后。母亲收下东西，也收下了日后要还的人情。`,
-      gains:['家中关系更紧', '邻里记住你的名字', '代价：欠下一份人情']
+      text:`你猛地哭出声，整间屋子瞬间安静。${omen.id === 'none' ? '全家冲到你面前，谁也不敢再吵。' : omen.text}满月时邻里送来吃食，你收下这份人情，也让他们牢牢记住了你的名字。`,
+      gains:['叮！全家偏爱', '邻里记住你的名字', '代价：欠一份人情']
     }
   ];
 }
@@ -307,10 +308,10 @@ function resolveBirthChoice(s, idx){
   const key = 'v6_birth_' + (d.firstArc.id) + '_' + idx;
   const label = idx === 0 ? '记住家中旧物的声音' : idx === 1 ? '记住门外陌生人的背影' : '让全家记住这一夜';
   const text = idx === 0
-    ? `你记住了${d.family.object}碰响的声音，也记住了${d.family.name}里总有人肯为你停下手里的活。`
+    ? `叮！${d.family.object}认你为主！${d.family.name}里，从此没人敢小看你。`
     : idx === 1
-      ? `你记住了${d.region.landmark}前那个陌生背影，后来每逢门外有脚步，你都会先抬头。`
-      : `你让${d.family.name}和邻里都记住了这一夜，也替家里留下了一笔日后要还的人情。`;
+      ? `叮！你记住了${d.region.landmark}前的神秘背影，门外一有脚步，你立刻抬头。`
+      : `叮！${d.family.name}和邻里都记住了你。这一夜，你成了全屋的中心。`;
   try { V55Story.setCausal(s, key, label, text, 'v55_birth'); } catch(_){}
   try {
     if(!st.echoed[key]){

@@ -70,7 +70,7 @@ try {
         build:window.CY_BUILD
       };
     });
-    assert(res.age === 0 && res.navs.join(',') === 'mingtu' && res.version === '8.0.0' && res.build === 'chenyuan-v80-8.0.0', '仍从 0 岁开局，底栏只有命途页签，版本 8.0.0 / chenyuan-v80-8.0.0');
+    assert(res.age === 0 && res.navs.join(',') === 'mingtu' && res.version === '9.0.0' && res.build === 'chenyuan-v90-9.0.0', '仍从 0 岁开局，底栏只有命途页签，版本 9.0.0 / chenyuan-v90-9.0.0');
     assert(res.choiceCount >= 2 && res.lastChoiceTop >= 0 && res.lastChoiceTop < 844, `390×844 首屏主要选择可见，最末选择 ${res.lastChoiceTop}px`);
     assert(!res.overflow && !res.fixed, '390×844 无横向溢出，命途页无固定篇章');
   }
@@ -224,7 +224,7 @@ try {
     });
     assert(res.centered && res.sheetW <= 720, `桌面面板居中且宽度 ≤720px（${res.sheetW}px）`);
     assert(res.scrollOk, '注入页面后主区滚动位置保持');
-    assert(res.version === '8.0.0' && res.build === 'chenyuan-v80-8.0.0', '桌面端版本/构建标识正确');
+    assert(res.version === '9.0.0' && res.build === 'chenyuan-v90-9.0.0', '桌面端版本/构建标识正确');
   }
 
   assert(errors.length === 0, 'v8 UI 测试 0 pageerror', errors.slice(0, 3));

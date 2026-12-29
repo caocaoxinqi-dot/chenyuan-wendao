@@ -44,6 +44,33 @@ function entryRows(s){
   }
   return rows;
 }
+function pageKey(main){
+  const page = main && main.querySelector ? main.querySelector('[data-page]') : null;
+  return page ? String(page.getAttribute('data-page') || '') : '';
+}
+function installRenderPreserver(){
+  const current = window.renderGame;
+  if(!current || current.__v9ScrollPreserve) return current;
+  const wrapped = function(){
+    const before = document.getElementById('appMain');
+    const top = before ? before.scrollTop : 0;
+    const key = pageKey(before);
+    const result = current.apply(this, arguments);
+    const after = document.getElementById('appMain');
+    if(after && top > 0 && key && pageKey(after) === key){
+      after.scrollTop = top;
+      setTimeout(function(){
+        const latest = document.getElementById('appMain');
+        if(latest && pageKey(latest) === key) latest.scrollTop = top;
+      }, 0);
+    }
+    return result;
+  };
+  wrapped.__v9ScrollPreserve = true;
+  window.renderGame = wrapped;
+  try { renderGame = wrapped; } catch(_){}
+  return wrapped;
+}
 function entriesHtml(s){
   const rows = entryRows(s);
   if(!rows.length) return '';
@@ -57,15 +84,23 @@ function injectPage(){
   ensureStyles();
   const main = document.getElementById('appMain');
   if(!main) return;
+  const top = main.scrollTop;
   const old = document.getElementById('v9EntryStrip');
   if(old) old.remove();
   const holder = main.querySelector('[data-page="mingtu"]') || main.querySelector('[data-page="mingtu-result"]');
-  if(!holder) return;
+  if(!holder){
+    if(top > 0) main.scrollTop = top;
+    return;
+  }
   const html = entriesHtml(s);
-  if(!html) return;
+  if(!html){
+    if(top > 0) main.scrollTop = top;
+    return;
+  }
   const anchor = holder.querySelector('#v8EntryStrip');
   if(anchor) anchor.insertAdjacentHTML('afterend', html);
   else holder.insertAdjacentHTML('beforeend', html);
+  if(top > 0) main.scrollTop = top;
 }
 function openEntry(key){
   for(let i = 0; i < ENTRIES.length; i++){
@@ -134,10 +169,11 @@ document.addEventListener('click', function(ev){
   if(el.hasAttribute('data-v9secret')){ handleSecret(el, s); return; }
 }, true);
 function boot(){
+  installRenderPreserver();
   try {
     if(window.V5Kernel && typeof V5Kernel.on === 'function'){
-      V5Kernel.on('render', function(){ setTimeout(injectPage, 0); });
-      V5Kernel.on('renderRestore', function(){ setTimeout(injectPage, 0); });
+      V5Kernel.on('render', function(){ installRenderPreserver(); setTimeout(injectPage, 0); });
+      V5Kernel.on('renderRestore', function(){ installRenderPreserver(); setTimeout(injectPage, 0); });
       V5Kernel.on('modalReady', function(){ setTimeout(injectPage, 0); });
     }
   } catch(_){}

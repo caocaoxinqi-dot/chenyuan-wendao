@@ -305,7 +305,7 @@ function noteCaveWorld(s, worldId){
     else if(V7Cave.noteWorld) V7Cave.noteWorld(s, worldId);
   } catch(_){}
 }
-function priceOf(s, worldId, resource){
+function basePriceOf(s, worldId, resource){
   const w = ensure(s);
   const row = w && w.visited && w.visited[worldId];
   const base = RESOURCE_VALUE[resource] || 30;
@@ -314,6 +314,15 @@ function priceOf(s, worldId, resource){
   const mod = row ? num(row.priceMod, 1) : 1;
   const price = base * mod * (1 + Math.min(0.6, rep * 0.015) - Math.min(0.45, wanted * 0.08));
   return Math.max(8, Math.round(price));
+}
+function priceOf(s, worldId, resource){
+  try {
+    if(window.V8Trade && V8Trade.quote){
+      const q = V8Trade.quote(s, worldId, resource);
+      if(q && q.low) return Math.max(1, Math.round((q.low + q.high) / 2));
+    }
+  } catch(_){}
+  return basePriceOf(s, worldId, resource);
 }
 function sellResource(s, worldId, resource){
   const w = ensure(s);
@@ -325,6 +334,7 @@ function sellResource(s, worldId, resource){
   s.stones = Math.max(0, Math.round(num(s.stones, 0) + price));
   const row = w.visited[worldId] || (w.visited[worldId] = { firstAt:nowMonth(s), lastAt:nowMonth(s), visits:0, identity:'外来者', reputation:0, resources:{}, law:(BY_ID[worldId] && BY_ID[worldId].law) || '', wanted:0, priceMod:1, climate:'' });
   row.priceMod = clamp(num(row.priceMod, 1) - 0.04, 0.7, 1.6);
+  try { if(window.V8Trade && V8Trade.adjust) V8Trade.adjust(s, worldId, resource, 1, -1, '散售'); } catch(_){}
   addHistory(w, { kind:'sell', worldId, resource, at:nowMonth(s), price });
   return { ok:true, price, text:'你带出' + resource + '，在' + ((BY_ID[worldId] && BY_ID[worldId].name) || '界外') + '兑得 ' + price + ' 灵石。' };
 }
@@ -349,6 +359,7 @@ function claimMarket(s){
   const m = w.market;
   s.stones = Math.max(0, Math.round(num(s.stones, 0) + num(m.price, 0)));
   m.ready = false;
+  try { if(window.V8Trade && V8Trade.adjust) V8Trade.adjust(s, m.worldId, m.resource, -1, 2, '行情兑现'); } catch(_){}
   addHistory(w, { kind:'market', worldId:m.worldId, resource:m.resource, at:nowMonth(s), price:m.price });
   return { ok:true, price:m.price, text:'本月行情兑现：' + m.resource + ' +' + m.price + ' 灵石。' };
 }
@@ -359,8 +370,12 @@ function startJourney(s, worldId){
   if(!s || !w || !def) return { ok:false, msg:'此界尚未显化' };
   if(!w.unlocked) return { ok:false, msg:'界门尚未开启' };
   if(w.active && !w.active.done) return { ok:false, msg:'上一段穿行尚未结束' };
+  let politicsGate = { ok:true, costs:[] };
+  try { if(window.V8Politics && V8Politics.entryGate) politicsGate = V8Politics.entryGate(s, worldId); } catch(_){}
+  if(politicsGate && politicsGate.ok === false) return { ok:false, msg:politicsGate.msg || '势力封了界门' };
   const now = nowMonth(s);
   const sup = applySuppression(s, def);
+  if(politicsGate && politicsGate.costs) politicsGate.costs.forEach(x => sup.push(x));
   const gains = [];
   const mult = applyBoost(s, def, gains);
   const prev = w.visited[worldId];
@@ -380,6 +395,22 @@ function startJourney(s, worldId){
   if(w.routes.length > 12) w.routes = w.routes.slice(-12);
   w.active = { worldId, step:0, startedAt:now, months:0, done:false, path:[], events:def.events.map(e => e.id), mult };
   w.currentWorldId = worldId;
+  try {
+    if(window.V8Politics && V8Politics.onEnter){
+      const extra = V8Politics.onEnter(s, worldId, w.active);
+      if(extra && extra.length) extra.forEach(x => sup.push(x));
+    }
+  } catch(_){}
+  let eventIds = def.events.map(e => e.id);
+  try {
+    if(window.V8Politics){
+      const pw = V8Politics.ensure(s).worlds[worldId];
+      const pf = pw && pw.factions ? pw.factions.slice().sort((a, b) => (num(b.relation, 0) + num(b.reputation, 0)) - (num(a.relation, 0) + num(a.reputation, 0)))[0] : null;
+      if(pf && pf.wanted >= 4 && eventIds.length > 1 && eventIds[0] !== def.events[0].id) eventIds = eventIds.slice().reverse();
+      else if(pf && (pf.reputation >= 8 || pf.relation >= 10) && eventIds.length > 1) eventIds = eventIds.slice().reverse();
+    }
+  } catch(_){}
+  w.active.events = eventIds;
   if(first){
     gains.push('先手：' + def.firstEdge);
     const firstStones = 10 + def.danger * 10;
@@ -476,6 +507,12 @@ function choose(s, idx){
   s.worldMonths = now + months;
   row.lastAt = s.worldMonths;
   w.worldFlags[def.id + ':' + ev.id] = good ? 1 : 0;
+  try {
+    if(window.V8Politics && V8Politics.onChoice){
+      const politicalCosts = V8Politics.onChoice(s, def.id, choice, { ok:true, gains });
+      if(politicalCosts && politicalCosts.length) politicalCosts.forEach(x => costs.push(x));
+    }
+  } catch(_){}
   let text = good
     ? (choice === 0 ? '你当场夺下' + res + '，' + def.factions[0] + '记住了你的脸。' : '你借' + def.factions[0] + '的规矩压价，带走' + res + '。')
     : def.factions[0] + '反手压制，你带伤退走。';
@@ -550,9 +587,16 @@ function leave(s){
   if(!w || !w.active) return { ok:false, msg:'你不在任何界域之中' };
   const def = BY_ID[w.active.worldId];
   const gains = [], costs = [];
+  const politicalCosts = [];
+  try {
+    if(window.V8Politics && V8Politics.exitCost){
+      const political = V8Politics.exitCost(s, def.id);
+      if(political && political.length) political.forEach(x => politicalCosts.push(x));
+    }
+  } catch(_){}
   const exit = applyExitCost(s, def, gains, costs);
   addHistory(w, { kind:'leave', worldId:def.id, at:nowMonth(s), text:'离开' + def.name });
-  return { ok:true, def, gains, costs:exit };
+  return { ok:true, def, gains, costs:politicalCosts.concat(exit) };
 }
 function firstJourney(s, idx){
   const w = ensure(s);
@@ -587,6 +631,15 @@ function panelHtml(s){
         '<div style="font-size:11.5px;line-height:1.6;color:#8a3b2a">离开代价：' + E(curDef.exitCost) + '</div>'
       : '<div style="font-size:11.5px;line-height:1.6;color:#5e5344">选一界启程。首次到达有先手优势，带出的资源会受声望与通缉影响。</div>') +
     '</div>';
+  let v8Summary = '';
+  try {
+    if(curId && window.V8Politics && V8Politics.summaryHtml){
+      v8Summary = '<div id="v7CosmosV8Summary" class="v5plus-card" style="margin-bottom:9px;padding:8px 10px">' +
+        V8Politics.summaryHtml(s, curId, true) +
+        '<div style="display:flex;gap:7px;margin-top:7px"><button type="button" data-v7cosmos="politics" style="flex:1;min-height:44px;border:1px solid #d8cfbf;background:#fffaf0;color:#5f4a2b;border-radius:9px;font-weight:600">势力册</button>' +
+        '<button type="button" data-v7cosmos="trade" style="flex:1;min-height:44px;border:1px solid #b8c9bf;background:#f7fbf8;color:#315d4e;border-radius:9px;font-weight:600">商路与仓位</button></div></div>';
+    }
+  } catch(_){}
   const marketHtml = market
     ? '<div class="v5plus-card" style="margin-bottom:9px;padding:9px 10px"><div class="v5plus-card-head"><b>本月行情</b><span style="font-size:11px;color:#3e6b58">可兑现 +' + E(market.bonus) + '%</span></div>' +
       '<div style="font-size:11.5px;line-height:1.6;color:#5e5344">' + E((BY_ID[market.worldId] || {}).name || '') + ' · ' + E(market.resource) + ' · ' + E(market.price) + ' 灵石</div>' +
@@ -625,7 +678,7 @@ function panelHtml(s){
   return '<div id="v7CosmosPanel" style="font-size:12px;line-height:1.65;color:#3b3328">' +
     '<div class="v5plus-card" style="margin-bottom:9px;padding:9px 10px"><div class="v5plus-card-head"><b>诸天界门 · 万界穿行</b><span style="font-size:11px;color:#8a6a2b">已访 ' + Object.keys(w.visited).length + ' / ' + WORLDS.length + ' 界</span></div>' +
       '<div style="font-size:11.5px;line-height:1.6;color:#5e5344">穿界夺资源，带出改价，惹势力就接追杀。每次穿行两站，每站两选。</div></div>' +
-    summary + activeHtml + marketHtml +
+    summary + v8Summary + activeHtml + marketHtml +
     '<div class="v5plus-card" style="padding:9px 10px"><div class="v5plus-card-head"><b>' + WORLDS.length + ' 界</b><span style="font-size:11px;color:#8a6a2b">三档危险度</span></div>' + rows + '</div>' +
     '</div>';
 }
@@ -666,6 +719,15 @@ function handleClick(ev){
     const r = claimMarket(s);
     if(r.ok && r.text){ try { if(typeof toast === 'function') toast(r.text); } catch(_){} }
     openPanel();
+    return;
+  }
+  if(act === 'politics'){
+    try { if(window.V8Politics && V8Politics.openPanel && V8Politics.openPanel()) return; } catch(_){}
+    return;
+  }
+  if(act === 'trade'){
+    try { if(window.V8Trade && V8Trade.openPanel && V8Trade.openPanel()) return; } catch(_){}
+    try { if(typeof toast === 'function') toast('先探明一处以上界域，商路才会显出来'); } catch(_){}
   }
 }
 function boot(){
@@ -678,8 +740,8 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
 else boot();
 
 window.V7Cosmos = {
-  version:'7.1.0', WORLDS, BY_ID, ensure, world, worlds(){ return WORLDS.slice(); },
-  startJourney, choose, leave, currentEvent, firstJourney, panelHtml, openPanel, tick, claimMarket, sellResource, priceOf,
+  version:'8.0.0', WORLDS, BY_ID, ensure, world, worlds(){ return WORLDS.slice(); },
+  startJourney, choose, leave, currentEvent, firstJourney, panelHtml, openPanel, tick, claimMarket, sellResource, priceOf, basePriceOf,
   dangerTiers(){ return [1,2,3]; }, applySuppression, suppressionOf, modifiers, canReverse
 };
 })();

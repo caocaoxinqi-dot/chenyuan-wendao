@@ -690,6 +690,19 @@ function weightOf(s, t){
   if(last && last.tier === 'payoff' && t.tier === 'payoff' && last.payoffType === t.payoffType) w *= 0.05;
   if(t.stagePayoff && !last10.some(h => h.stagePayoff)) w *= 8;
   if(!t.stagePayoff && last10.length >= 8 && !last10.some(h => h.stagePayoff)) w *= 0.35;
+  const legacyHistory = s.v8Legacy && Array.isArray(s.v8Legacy.history) ? s.v8Legacy.history : [];
+  const priorLife = legacyHistory[legacyHistory.length - 1];
+  if(priorLife && typeof priorLife === 'object'){
+    const balance = Math.max(-30, Math.min(30, (Number(priorLife.good) || 0) - (Number(priorLife.evil) || 0)));
+    if(balance > 0){
+      if(cat === '机缘' || cat === '因果回响') w *= 1.12 + Math.min(0.18, balance * 0.006);
+      if(t.tier === 'payoff') w *= 1.06;
+    } else if(balance < 0){
+      if(cat === '旧敌' || cat === '天灾') w *= 1.12 + Math.min(0.18, Math.abs(balance) * 0.006);
+      if(t.tier === 'payoff') w *= 0.94;
+    }
+  }
+  if(s.v8Legacy && s.v8Legacy.pending && s.v8Legacy.pending.memory && cat === '故人') w *= 1.5;
   return Math.max(0.01, w);
 }
 function pickFor(s, salt){
@@ -809,6 +822,7 @@ function resolve(s, eventId, idx, meta){
   else p.arcs.push({ id:t.id, kind:t.cat, title:t.title, tier:t.tier, worldId:worldIdOf(s), regionId:regionOf(s), factionId:factionOf(s), npcIds:npcIdsOf(s), stage:1, startedAt:now, dueAt:now + 6, goal:t.situation && t.situation[0] ? t.situation[0][1] : '', obstacle:t.situation && t.situation[1] ? t.situation[1][1] : '', stakes:t.situation && t.situation[1] ? t.situation[1][1] : '', rewardHint:(c.gains || []).join('、'), costHint:(c.costs || []).join('、'), tags:t.tags });
   if(p.arcs.length > 4) p.arcs = p.arcs.slice(-4);
   scheduleNext(s);
+  try { if(window.V8World && V8World.onPlotResolved) V8World.onPlotResolved(s, t.id, idx2, gains, costs); } catch(_){}
   return { text:shortResult(c, gains, costs), gains, costs };
 }
 function applyFx(s, fx, gains, costs){
@@ -929,7 +943,7 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
 else boot();
 
 window.V7Plot = {
-  version:'7.1.0', TPL, COSMOS_TPL, ALL, BY_ID, CATS, TIER_RANGES, ensure, arm, tick, pickFor, current, resolve, recycle,
+  version:'8.0.0', TPL, COSMOS_TPL, ALL, BY_ID, CATS, TIER_RANGES, ensure, arm, tick, pickFor, current, resolve, recycle,
   buildScene, mingtuHtml, sceneFor, available, weightOf, templateCount:ALL.length, cosmosCount:COSMOS_TPL.length,
   minorCount:ALL.filter(t => t.tier === 'minor').length,
   payoffCount:ALL.filter(t => t.tier === 'payoff').length,

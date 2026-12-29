@@ -43,7 +43,9 @@ const ACTIVE_NARRATIVE = new Set([
   'src/v6_debate.js',
   'src/v7_plot.js',
   'src/v7_cosmos.js',
-  'src/v7_systems.js'
+  'src/v7_systems.js',
+  'src/v8_world.js',
+  'src/v8_ui.js'
 ]);
 const issues = [];
 const warnings = [];

@@ -294,7 +294,9 @@ function settle(s, a){
       });
     }
   } catch(_){}
-  return { ok:true, done:true, result:row, gains:gains.slice(), costs:costs.slice() };
+  const out = { ok:true, done:true, result:row, gains:gains.slice(), costs:costs.slice() };
+  try { if(window.V8Trade && V8Trade.onAuctionSettle) V8Trade.onAuctionSettle(s, out); } catch(_){}
+  return out;
 }
 
 function act(s, action, lotId){
@@ -438,6 +440,6 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
 else boot();
 
 window.V6Auction = {
-  version:'7.1.0', BIDDERS, LOT_TEMPLATES, ensure, invite, startAuction, act, tick, settle, panelHtml, openPanel
+  version:'8.0.0', BIDDERS, LOT_TEMPLATES, ensure, invite, startAuction, act, tick, settle, panelHtml, openPanel
 };
 })();

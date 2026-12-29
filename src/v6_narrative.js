@@ -748,7 +748,7 @@ function trigger(s, key){
 }
 
 window.V6Narrative = {
-  version:'7.1.0', EARLY_STORYLETS, LATE_STORYLETS, STORYLETS, ECHOES, DISCOVERY_EVENTS,
+  version:'8.0.0', EARLY_STORYLETS, LATE_STORYLETS, STORYLETS, ECHOES, DISCOVERY_EVENTS,
   pickEarlyIds, buildScene, resolveEchoChoice, echoFor, trigger, applyChoice,
   earlyCount:EARLY_STORYLETS.length, totalCount:STORYLETS.length, echoCount:Object.keys(ECHOES).length
 };

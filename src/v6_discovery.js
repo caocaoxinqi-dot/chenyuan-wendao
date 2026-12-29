@@ -185,7 +185,7 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
 else boot();
 
 window.V6Discovery = {
-  version:'7.1.0', KEYS, ALL_KEYS, NEW_KEYS, LABELS,
+  version:'8.0.0', KEYS, ALL_KEYS, NEW_KEYS, LABELS,
   ensure(s){ return normalize(s || (typeof state !== 'undefined' ? state : null)); },
   migrateLegacy, isFound, discover, markIntroduced, sourceOf, listFound, echo, syncFromState, tick
 };

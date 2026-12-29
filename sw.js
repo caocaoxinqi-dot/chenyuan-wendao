@@ -1,4 +1,4 @@
-const CACHE = 'chenyuan-v71-7.1.0';
+const CACHE = 'chenyuan-v80-8.0.0';
 const ASSETS = ['./', './index.html', './version.js', './author-config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

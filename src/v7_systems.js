@@ -14,6 +14,16 @@ function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({'
 function num(v, d){ const n = Number(v); return Number.isFinite(n) ? n : d; }
 function seedOf(s){ return String((s && s.worldSeed) || 'seed'); }
 function nowMonth(s){ return Math.max(1, Math.round(num(s && s.worldMonths, 1))); }
+function v8SystemFactor(s, key){
+  try {
+    if(!s || !s.v8Build || s.v8Build.engaged !== true) return 1;
+    if(window.V8Build && typeof V8Build.modifiers === 'function'){
+      const m = V8Build.modifiers(s, 'system') || {};
+      return clamp(Number(m[key]) || 1, 0.5, 1);
+    }
+  } catch(_){}
+  return 1;
+}
 function pushHistory(list, row){
   list.push(row);
   if(list.length > 30) list.splice(0, list.length - 30);
@@ -314,7 +324,7 @@ function daoInsight(s, id){
   if(!s || !row || !def) return { ok:false, msg:'尚未参悟此经' };
   const cost = 1 + Math.floor((row.layer || 1) / 2);
   const hasFragment = fragmentCount(s, id) > 0;
-  const stoneCost = Math.max(0, cost * 10 - (hasFragment ? 10 : 0));
+  const stoneCost = Math.max(0, Math.round((cost * 10 - (hasFragment ? 10 : 0)) * v8SystemFactor(s, 'insight')));
   if(num(s.stones, 0) < stoneCost) return { ok:false, msg:'灵石不足' };
   const usedFragment = hasFragment ? consumeFragment(s, id) : false;
   s.stones = Math.max(0, Math.round(num(s.stones, 0) - stoneCost));
@@ -445,7 +455,7 @@ function armoryTemper(s){
   const a = ensureArmory(s);
   if(!s || !a || a.forgeStage < 1) return { ok:false, msg:'尚未开炉' };
   if(a.forgeStage >= 3) return { ok:false, msg:'神兵已渡劫' };
-  const cost = 20 + a.forgeStage * 20;
+  const cost = Math.max(6, Math.round((20 + a.forgeStage * 20) * v8SystemFactor(s, 'forge')));
   if(num(s.stones, 0) < cost) return { ok:false, msg:'灵石不足' };
   s.stones = Math.max(0, Math.round(num(s.stones, 0) - cost));
   a.affinity = (a.affinity || 0) + 10;
@@ -542,7 +552,7 @@ function cavePlant(s, plotIdx, plantId){
   if(c.plots[plotIdx] && c.plots[plotIdx].plantId) return { ok:false, msg:'这块田已经种下灵植' };
   const plant = PLANTS.find(p => p.id === plantId);
   if(!plant) return { ok:false, msg:'没有这种灵植' };
-  const cost = 20 + plantId.length;
+  const cost = Math.max(6, Math.round((20 + plantId.length) * v8SystemFactor(s, 'cave')));
   if(num(s.stones, 0) < cost) return { ok:false, msg:'灵石不足' };
   s.stones = Math.max(0, Math.round(num(s.stones, 0) - cost));
   c.plots[plotIdx] = { plantId, plantedAt:nowMonth(s), ready:false, mutated:false };
@@ -615,7 +625,7 @@ function caveUpgradeVein(s){
   const c = ensureCave(s);
   if(!s || !c || !c.worldId) return { ok:false, msg:'尚未开辟洞天' };
   if(c.spiritVein >= 5) return { ok:false, msg:'灵脉已到五品' };
-  const cost = 60 * Math.max(1, c.spiritVein);
+  const cost = Math.max(12, Math.round(60 * Math.max(1, c.spiritVein) * v8SystemFactor(s, 'cave')));
   if(num(s.stones, 0) < cost) return { ok:false, msg:'灵石不足' };
   s.stones = Math.max(0, Math.round(num(s.stones, 0) - cost));
   c.spiritVein += 1;
@@ -641,11 +651,12 @@ function caveTame(s, id){
   const beast = BEASTS.find(x => x.id === id);
   if(!beast) return { ok:false, msg:'没有这只灵宠' };
   if(c.beasts.some(x => x.id === id)) return { ok:false, msg:'这只灵宠已在洞天' };
-  if(num(s.stones, 0) < 60) return { ok:false, msg:'灵石不足' };
-  s.stones = Math.max(0, Math.round(num(s.stones, 0) - 60));
+  const tameCost = Math.max(12, Math.round(60 * v8SystemFactor(s, 'cave')));
+  if(num(s.stones, 0) < tameCost) return { ok:false, msg:'灵石不足' };
+  s.stones = Math.max(0, Math.round(num(s.stones, 0) - tameCost));
   c.beasts.push({ id:beast.id, name:beast.name, skill:beast.skill, awakened:false, at:nowMonth(s) });
   pushHistory(c.history, { kind:'tame', id, at:nowMonth(s) });
-  return { ok:true, text:beast.name + '留在洞天，' + beast.skill + '。', gains:[beast.name + ' · ' + beast.skill], costs:['灵石 -60'] };
+  return { ok:true, text:beast.name + '留在洞天，' + beast.skill + '。', gains:[beast.name + ' · ' + beast.skill], costs:['灵石 -' + tameCost] };
 }
 function caveBuild(s, id){
   const c = ensureCave(s);
@@ -653,12 +664,13 @@ function caveBuild(s, id){
   const f = FACILITIES.find(x => x.id === id);
   if(!f) return { ok:false, msg:'没有这种设施' };
   if(c.facilities.some(x => x.id === id)) return { ok:false, msg:'已经建过' };
-  if(num(s.stones, 0) < 120) return { ok:false, msg:'灵石不足' };
-  s.stones = Math.max(0, Math.round(num(s.stones, 0) - 120));
+  const buildCost = Math.max(20, Math.round(120 * v8SystemFactor(s, 'cave')));
+  if(num(s.stones, 0) < buildCost) return { ok:false, msg:'灵石不足' };
+  s.stones = Math.max(0, Math.round(num(s.stones, 0) - buildCost));
   c.facilities.push({ id:f.id, name:f.name, at:nowMonth(s) });
   if(f.id === 'huhun') c.defense = (c.defense || 1) + 1;
   pushHistory(c.history, { kind:'build', id, at:nowMonth(s) });
-  return { ok:true, text:'洞天建起' + f.name + '。', gains:[f.name + (f.id === 'huhun' ? ' · 防御 +1' : '')], costs:['灵石 -120'] };
+  return { ok:true, text:'洞天建起' + f.name + '。', gains:[f.name + (f.id === 'huhun' ? ' · 防御 +1' : '')], costs:['灵石 -' + buildCost] };
 }
 function caveTick(s){
   const c = ensureCave(s);
@@ -783,7 +795,7 @@ function alchemyBrew(s, id, fire){
   const roll = unit(seed + '|' + now, 'brew:' + id + ':' + fire);
   const fireOk = fire === r.fire || (fire === '先文后武' && r.fire === '文火') || (fire === '先武后文' && r.fire === '武火');
   const mod = worldMods(s);
-  const threshold = clamp((fireOk ? 0.2 : 0.6) - num(mod.alchemy, 0) * 0.4, 0.08, 0.8);
+  const threshold = clamp((fireOk ? 0.2 : 0.6) - num(mod.alchemy, 0) * 0.4 - (1 - v8SystemFactor(s, 'brew')) * 0.25, 0.08, 0.8);
   const success = roll > threshold;
   a.fire = fire;
   a.recipes[id].crafts = (a.recipes[id].crafts || 0) + 1;
@@ -939,7 +951,7 @@ function daoPanel(s){
     const layer = row ? row.layer : 1;
     const nextIndex = row ? Math.min(def.layers - 1, row.layer) : 0;
     const next = def.layerUnlocks && def.layerUnlocks[nextIndex] || '下一层：威力跃升';
-    const cost = 10 * (1 + Math.floor((row ? row.layer : 1) / 2));
+    const cost = Math.round(10 * (1 + Math.floor((row ? row.layer : 1) / 2)) * v8SystemFactor(s, 'insight'));
     const status = isLearned ? '第 ' + row.layer + ' / ' + def.layers + ' 层 · ' + (row.branch || '未选分支') + (row.power ? ' · 神通已悟' : '') : '未参悟';
     let actions = '';
     if(!isLearned) actions += btn('data-v7daoact="learn" data-id="' + E(def.id) + '"', '参悟 · 悟性 ' + def.need.insight, true);
@@ -988,7 +1000,7 @@ function armoryPanel(s){
     '<div style="font-size:11px;line-height:1.6;color:#6d6050">材料：' + matHtml + '</div>' +
     '<div style="margin-top:4px">' + claim + '</div></div>' +
     '<div class="v5plus-card" style="padding:9px 11px"><div style="display:flex;gap:6px;flex-wrap:wrap">' +
-      btn('data-v7armoryact="temper"', '温养器灵 · 灵石 ' + (20 + Math.max(1, a.forgeStage) * 20), true) +
+      btn('data-v7armoryact="temper"', '温养器灵 · 灵石 ' + Math.max(6, Math.round((20 + Math.max(1, a.forgeStage) * 20) * v8SystemFactor(s, 'forge'))), true) +
       btn('data-v7armoryact="tribulation"', '引器雷渡劫', false) +
     '</div>' + weaponRows + '</div></div>';
 }
@@ -999,6 +1011,11 @@ function cavePanel(s){
   const currentWorld = s.v7Cosmos && s.v7Cosmos.currentWorldId ? s.v7Cosmos.currentWorldId : 'qingming';
   const world = c.worldId || currentWorld;
   const climate = climateOf(world);
+  const caveFactor = v8SystemFactor(s, 'cave');
+  const plantCost = Math.max(6, Math.round((20 + 'lingcao'.length) * caveFactor));
+  const veinCost = Math.max(12, Math.round(60 * Math.max(1, c.spiritVein) * caveFactor));
+  const tameCost = Math.max(12, Math.round(60 * caveFactor));
+  const buildCost = Math.max(20, Math.round(120 * caveFactor));
   const readyCount = c.plots.filter(p => p && p.plantId && p.ready).length;
   const claim = c.claimReady ? btn('data-v7caveact="claim"', '领取灵脉月俸 · 灵石 +' + (c.spiritVein * 2), true) : '<span style="font-size:11px;color:#8a6a2b">月俸待下月</span>';
   const plotHtml = [0,1,2,3,4,5].map(i => {
@@ -1008,7 +1025,7 @@ function cavePanel(s){
     const state = plant ? (plot.ready ? '可收获' + (plot.mutated ? ' · 变异' : '') : '生长中 ' + Math.max(0, grow - (nowMonth(s) - (plot.plantedAt || 0))) + ' 月') : '空';
     return '<div style="padding:5px 0;border-top:1px solid #efe5d2;font-size:11.5px;color:#5e5344">第 ' + (i + 1) + ' 块：' + (plant ? E(plant.name) + ' · ' + state : '空') +
       (plant && plot.ready ? btn('data-v7caveact="harvest" data-i="' + i + '"', '收获', true) : '') +
-      (!plant ? btn('data-v7caveact="plant" data-i="' + i + '" data-plant="lingcao"', '种灵草 · 灵石 ' + (20 + 'lingcao'.length), false) : '') +
+      (!plant ? btn('data-v7caveact="plant" data-i="' + i + '" data-plant="lingcao"', '种灵草 · 灵石 ' + plantCost, false) : '') +
     '</div>';
   }).join('');
   const nextFacility = FACILITIES.find(f => !c.facilities.some(x => x.id === f.id));
@@ -1016,7 +1033,7 @@ function cavePanel(s){
   return '<div id="v7CavePanel" style="font-size:12px;line-height:1.65;color:#3b3328">' +
     '<div class="v5plus-card" style="margin-bottom:9px;padding:10px 11px"><div class="v5plus-card-head"><b>洞天福地 · 万灵经营</b><span style="font-size:11px;color:#8a6a2b">' + E(c.worldId ? worldName(c.worldId) : '尚未选址') + ' · 灵脉 ' + E(c.spiritVein) + ' 品</span></div>' +
     '<div style="font-size:11.5px;line-height:1.6;color:#5e5344">气候：' + E(climate.name) + ' · 等级 ' + E(c.level) + ' · 防御 ' + E(c.defense) + ' · 灵田 ' + c.plots.filter(Boolean).length + ' / 6 · 灵宠 ' + c.beasts.length + ' · 住民 ' + c.residents.length + '</div>' +
-    '<div style="font-size:11.5px;line-height:1.6;color:#3e6b58">本月产出：' + (Object.keys(c.lastYield || {}).length ? E(Object.keys(c.lastYield).map(k => k + '×' + c.lastYield[k]).join('、')) : '待收获') + ' · 下一设施：' + E(nextFacility ? nextFacility.name + '（120 石）' : '已齐全') + '</div>' +
+    '<div style="font-size:11.5px;line-height:1.6;color:#3e6b58">本月产出：' + (Object.keys(c.lastYield || {}).length ? E(Object.keys(c.lastYield).map(k => k + '×' + c.lastYield[k]).join('、')) : '待收获') + ' · 下一设施：' + E(nextFacility ? nextFacility.name + '（' + buildCost + ' 石）' : '已齐全') + '</div>' +
     '<div style="font-size:11px;line-height:1.55;color:#6d6050">界门气候联动：' + E(climateWorlds || '尚无') + ' · 成熟 ' + growMonths(world, 'lingcao') + ' 月</div>' +
     (c.worldId ? '' : btn('data-v7caveact="open"', '在' + E(worldName(currentWorld)) + '开辟洞天', true)) +
     '<div style="margin-top:4px">' + claim + '</div></div>' +
@@ -1024,12 +1041,12 @@ function cavePanel(s){
       '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
         btn('data-v7caveact="autoPlant" data-plant="lingcao"', '一键安排 · 种满灵草', true) +
         btn('data-v7caveact="harvestAll"', '一键收获' + (readyCount ? '（' + readyCount + '）' : ''), readyCount > 0) +
-        btn('data-v7caveact="upgrade"', '升级灵脉 · 灵石 ' + (60 * Math.max(1, c.spiritVein)), false) +
+        btn('data-v7caveact="upgrade"', '升级灵脉 · 灵石 ' + veinCost, false) +
       '</div>' +
       '<b style="font-size:12.5px;color:#3b3328">六块灵田</b>' + plotHtml +
       '<div style="margin-top:6px"><b style="font-size:12.5px;color:#3b3328">住民</b> ' + RESIDENTS.map(r => btn('data-v7caveact="recruit" data-id="' + E(r.id) + '"', r.name + ' · ' + r.role, false)).join('') + '</div>' +
-      '<div style="margin-top:6px"><b style="font-size:12.5px;color:#3b3328">灵宠</b> ' + BEASTS.map(b => btn('data-v7caveact="tame" data-id="' + E(b.id) + '"', b.name + ' · 60 石', false)).join('') + '</div>' +
-      '<div style="margin-top:6px"><b style="font-size:12.5px;color:#3b3328">设施</b> ' + FACILITIES.map(f => btn('data-v7caveact="build" data-id="' + E(f.id) + '"', f.name + ' · 120 石', false)).join('') + '</div>' +
+      '<div style="margin-top:6px"><b style="font-size:12.5px;color:#3b3328">灵宠</b> ' + BEASTS.map(b => btn('data-v7caveact="tame" data-id="' + E(b.id) + '"', b.name + ' · ' + tameCost + ' 石', false)).join('') + '</div>' +
+      '<div style="margin-top:6px"><b style="font-size:12.5px;color:#3b3328">设施</b> ' + FACILITIES.map(f => btn('data-v7caveact="build" data-id="' + E(f.id) + '"', f.name + ' · ' + buildCost + ' 石', false)).join('') + '</div>' +
     '</div>' : '') +
     '</div>';
 }
@@ -1137,9 +1154,9 @@ function boot(){
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
 else boot();
 
-window.V7Cross = { version:'7.1.0', fromAux };
-window.V7Dao = { version:'7.1.0', SCRIPTURES, ensure:ensureDao, learn:daoLearn, branch:daoBranch, insight:daoInsight, tick:daoTick, claim:daoClaim, grantFragment, fragmentCount, panelHtml:daoPanel, openPanel:openDao };
-window.V7Armory = { version:'7.1.0', WEAPONS, MATERIALS, STAGES, ensure:ensureArmory, forge:armoryForge, temper:armoryTemper, tribulation:armoryTribulation, claim:armoryClaim, moves:armoryMoves, forgeChance, grantMaterial, tick:armoryTick, panelHtml:armoryPanel, openPanel:openArmory };
-window.V7Cave = { version:'7.1.0', PLANTS, BEASTS, FACILITIES, RESIDENTS, ensure:ensureCave, open:caveOpen, noteWorld:caveNoteWorld, plant:cavePlant, harvest:caveHarvest, harvestAll:caveHarvestAll, autoPlant:caveAutoPlant, upgradeVein:caveUpgradeVein, claim:caveClaim, recruit:caveRecruit, tame:caveTame, build:caveBuild, climateOf, growMonths, tick:caveTick, panelHtml:cavePanel, openPanel:openCave };
-window.V7Alchemy = { version:'7.1.0', RECIPES, FIRES, BRANCHES, TOLERANCE_KINDS, ensure:ensureAlchemy, learn:alchemyLearn, brew:alchemyBrew, brewAll:alchemyBrewAll, use:alchemyUse, chooseBranch:alchemyChooseBranch, claim:alchemyClaim, grantWorldHerb, grantRecipe, brewPlan, tick:alchemyTick, panelHtml:alchemyPanel, openPanel:openAlchemy };
+window.V7Cross = { version:'8.0.0', fromAux };
+window.V7Dao = { version:'8.0.0', SCRIPTURES, ensure:ensureDao, learn:daoLearn, branch:daoBranch, insight:daoInsight, tick:daoTick, claim:daoClaim, grantFragment, fragmentCount, panelHtml:daoPanel, openPanel:openDao };
+window.V7Armory = { version:'8.0.0', WEAPONS, MATERIALS, STAGES, ensure:ensureArmory, forge:armoryForge, temper:armoryTemper, tribulation:armoryTribulation, claim:armoryClaim, moves:armoryMoves, forgeChance, grantMaterial, tick:armoryTick, panelHtml:armoryPanel, openPanel:openArmory };
+window.V7Cave = { version:'8.0.0', PLANTS, BEASTS, FACILITIES, RESIDENTS, ensure:ensureCave, open:caveOpen, noteWorld:caveNoteWorld, plant:cavePlant, harvest:caveHarvest, harvestAll:caveHarvestAll, autoPlant:caveAutoPlant, upgradeVein:caveUpgradeVein, claim:caveClaim, recruit:caveRecruit, tame:caveTame, build:caveBuild, climateOf, growMonths, tick:caveTick, panelHtml:cavePanel, openPanel:openCave };
+window.V7Alchemy = { version:'8.0.0', RECIPES, FIRES, BRANCHES, TOLERANCE_KINDS, ensure:ensureAlchemy, learn:alchemyLearn, brew:alchemyBrew, brewAll:alchemyBrewAll, use:alchemyUse, chooseBranch:alchemyChooseBranch, claim:alchemyClaim, grantWorldHerb, grantRecipe, brewPlan, tick:alchemyTick, panelHtml:alchemyPanel, openPanel:openAlchemy };
 })();

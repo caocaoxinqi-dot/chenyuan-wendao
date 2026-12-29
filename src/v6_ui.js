@@ -93,6 +93,6 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
 else boot();
 
 window.V6UI = {
-  version:'7.1.0', SYSTEMS, foundSystems, discoveredHtml, injectPageExtras, injectModalEntry, afterAction
+  version:'8.0.0', SYSTEMS, foundSystems, discoveredHtml, injectPageExtras, injectModalEntry, afterAction
 };
 })();

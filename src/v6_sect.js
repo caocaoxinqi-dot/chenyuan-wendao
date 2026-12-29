@@ -236,7 +236,9 @@ function resolveWar(s, choice){
       V7Cross.fromAux(s, 'sect', payload);
     }
   } catch(_){}
-  return { ok:true, done:true, text, gains, costs };
+  const out = { ok:true, done:true, text, gains, costs };
+  try { if(window.V8Trade && V8Trade.onSectResolve) V8Trade.onSectResolve(s, out); } catch(_){}
+  return out;
 }
 
 function tick(s, month){
@@ -327,6 +329,6 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
 else boot();
 
 window.V6Sect = {
-  version:'7.1.0', ACTIONS, ensure, setPlan, tick, startConflict, resolveWar, panelHtml, openPanel
+  version:'8.0.0', ACTIONS, ensure, setPlan, tick, startConflict, resolveWar, panelHtml, openPanel
 };
 })();

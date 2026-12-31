@@ -2054,11 +2054,12 @@ function tradeQuote(s, worldId, resource){
   const build = num(tradeMod.price, 1);
   const profit = Math.max(1, num(tradeMod.profit, 1));
   const legacy = window.V8Legacy ? V8Legacy.tradeMod(s) : 1;
+  const difficulty = window.V10Core && typeof V10Core.marketFactors === 'function' ? V10Core.marketFactors(s) : { buy:1, sell:1 };
   const mid = Math.max(4, base * (1 + scarcity + drift + (w ? num(w.bias, 0) : 0)) * pol * build * legacy);
   const low = Math.max(3, Math.round(mid * 0.92));
   const high = Math.max(low + 1, Math.round(mid * 1.1));
-  const buy = Math.max(low + 1, Math.round(high * 1.02));
-  const sell = Math.max(2, Math.ceil(low * 0.98 * profit));
+  const buy = Math.max(low + 1, Math.round(high * 1.02 * num(difficulty.buy, 1)));
+  const sell = Math.max(2, Math.ceil(low * 0.98 * profit * num(difficulty.sell, 1)));
   return { worldId, resource, base:Math.round(base), low, high, buy, sell, stock, demand, politics:pol, riskBand:Math.round(clamp(0.08 + (worldDef(worldId) ? worldDef(worldId).danger * 0.04 : 0.08) + (stock < demand ? 0.05 : 0), 0.04, 0.42) * 100) };
 }
 function tradeInventoryCount(t){ return Object.values(t.inventory).reduce((a, x) => a + Math.max(0, num(x, 0)), 0); }
@@ -2069,17 +2070,21 @@ function markTradeKnown(s, worldId){
 }
 function tradeBuy(s, worldId, resource, qty){
   const t = ensureTrade(s);
-  const q = Math.max(1, Math.min(20, Math.round(num(qty, 1))));
+  const rawQty = Number(qty);
+  if(!Number.isFinite(rawQty) || rawQty <= 0) return { ok:false, msg:'进货数量必须是正整数' };
+  const q = Math.max(1, Math.min(20, Math.round(rawQty)));
   if(!t.known[worldId]) return { ok:false, msg:'还没有这条商路的可靠消息' };
   const def = worldDef(worldId);
   if(!def || def.resources.indexOf(resource) < 0) return { ok:false, msg:'此界不流通这件货' };
   const quote = tradeQuote(s, worldId, resource);
+  if(!Number.isFinite(quote.stock) || quote.stock < q) return { ok:false, msg:'此界库存不足' + (quote.stock > 0 ? '（仅剩 ' + Math.floor(quote.stock) + '）' : '（已售罄）') };
   const total = quote.buy * q;
+  if(!Number.isFinite(total) || total < 0) return { ok:false, msg:'行情异常，交易已取消' };
   if(num(s.stones, 0) < total) return { ok:false, msg:'灵石不足' };
   if(tradeInventoryCount(t) + q > t.warehouse) return { ok:false, msg:'仓容不足，先出清存货或扩充仓库' };
   s.stones = Math.round(num(s.stones, 0) - total);
   t.inventory[resource] = Math.round(num(t.inventory[resource], 0) + q);
-  t.worlds[worldId].stock[resource] = Math.max(0, num(t.worlds[worldId].stock[resource], quote.stock) - q);
+  t.worlds[worldId].stock[resource] = clamp(Math.round(num(t.worlds[worldId].stock[resource], quote.stock) - q), 0, 99);
   t.worlds[worldId].demand[resource] = Math.min(99, num(t.worlds[worldId].demand[resource], quote.demand) + Math.ceil(q / 2));
   const row = { at:nowMonth(s), kind:'buy', worldId, resource, qty:q, price:total };
   pushCap(t.history, row, 60, false);

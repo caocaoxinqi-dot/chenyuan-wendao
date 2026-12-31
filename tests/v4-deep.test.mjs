@@ -142,6 +142,8 @@ try {
       for (let ci = 0; ci < choiceCount; ci++) {
         for (const forced of [0.001, 0.999]) {
           state.hp = stats().maxHp; state.mortalDead = false; state.mingTu.lastResult = null;
+          state.stones = 5000;
+          V34Destiny.materializeGeneralScene(gen);
           state.mingTu.active = gen.id;
           state.ageMonths = 20 * 12; state.lifespanBonusYears = 0;
           const orand = Math.random; Math.random = () => forced;
@@ -162,7 +164,9 @@ try {
         V34Destiny.materializeGeneralScene(gen5);
         const choiceCount = gen5.choices.filter(c => !c.when || c.when(state)).length;
         for (let ci = 0; ci < choiceCount; ci++) {
-          state.mingTu.active = gen5.id; state.mingTu.lastResult = null; state.mortalDead = false;
+          state.mingTu.lastResult = null; state.mortalDead = false;
+          V34Destiny.materializeGeneralScene(gen5);
+          state.mingTu.active = gen5.id;
           const orand = Math.random; Math.random = () => forced;
           let r = null, err = null;
           try { r = V34Destiny.chooseCurrentBranch(ci); } catch (e) { err = e.message; }
@@ -174,10 +178,12 @@ try {
     return { sampleTitles: titles.size, branches: branchResults, v5Branches: v5BranchResults };
   });
   const badBranches = genTest.branches.filter(b => !b.ok || b.textLen < 20);
-  assert(genTest.branches.length >= 36 && badBranches.length === 0, `18 篇短章共 ${genTest.branches.length} 条岔路全部执行成功且有完整文学文本（异常 ${badBranches.length}）`);
+  if(badBranches.length) console.log('短章异常:', JSON.stringify(badBranches.slice(0, 8)));
+  assert(genTest.branches.length >= 36 && badBranches.length === 0, `18 篇短章共 ${genTest.branches.length} 条岔路全部执行成功且有完整文学文本（异常 ${badBranches.length}）`, badBranches.slice(0, 6));
   assert(genTest.sampleTitles >= 15, `随机抽取 18 次短章出现 ${genTest.sampleTitles} 个不同标题（分布健康，非只刷 6 篇）`);
   const badV5 = genTest.v5Branches.filter(b => !b.ok || b.textLen < 20);
-  assert(genTest.v5Branches.length >= 40 && badV5.length === 0, `11 篇荒古万象短章共 ${genTest.v5Branches.length} 条岔路全部执行成功（异常 ${badV5.length}）`);
+  if(badV5.length) console.log('荒古短章异常:', JSON.stringify(badV5.slice(0, 8)));
+  assert(genTest.v5Branches.length >= 40 && badV5.length === 0, `11 篇荒古万象短章共 ${genTest.v5Branches.length} 条岔路全部执行成功（异常 ${badV5.length}）`, badV5.slice(0, 8));
 
   // 茶肆寻访测试：强制主线读完后寻访能直接开启短章
   const visitTest = await page.evaluate(() => {

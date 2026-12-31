@@ -8,7 +8,7 @@ import { cleanStyles } from './css-clean.mjs';
 import { pruneUnusedCss, compactHtml } from './shrink-build.mjs';
 import { compactContentScript } from './compact-content.mjs';
 import { buildStringDictionary, decoderScript, packStrings } from './pack-strings.mjs';
-import { packPayload, lzDecompress, payloadBootScript } from './pack-payload.mjs';
+import { packPayload, inflateRaw, payloadBootScript } from './pack-payload.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -40,6 +40,33 @@ const PRE_CORE_MODS = [
   ['compat.js', 'src/compat.js'],
   ['v321_polish.js', 'src/v321_polish.js']
 ];
+const V10_BUSINESS_ORDER = [
+  'v10_story.js',
+  'v10_people.js',
+  'v10_explore.js',
+  'v10_combat.js',
+  'v10_sect.js',
+  'v10_war.js',
+  'v10_items.js',
+  'v10_craft.js',
+  'v10_economy.js',
+  'v10_estate.js'
+];
+const V10_RESERVED = new Set(['v10_core.js', 'v10_wire.js', 'v10_ui.js', ...V10_BUSINESS_ORDER]);
+const V10_SRC_FILES = fs.readdirSync(path.join(root, 'src'))
+  .filter(f => /^v10_.*\.js$/.test(f));
+const V10_DATA_MODS = V10_SRC_FILES.filter(f => /^v10_.*_data\.js$/.test(f) || /^v10_sagas_[abc]\.js$/.test(f)).sort();
+const V10_EXTRA_MODS = V10_SRC_FILES
+  .filter(f => !V10_RESERVED.has(f) && !V10_DATA_MODS.includes(f))
+  .sort();
+const V10_MODS = [
+  'v10_core.js',
+  ...V10_DATA_MODS,
+  ...V10_BUSINESS_ORDER,
+  ...V10_EXTRA_MODS,
+  'v10_wire.js',
+  'v10_ui.js'
+].filter((f, i, list) => list.indexOf(f) === i && fs.existsSync(path.join(root, 'src', f)));
 const MANAGED_MODS = [
   'v33_eternal.js',
   'v33_saga.js',
@@ -88,7 +115,8 @@ const MANAGED_MODS = [
   'v9_crew.js',
   'v9_secret.js',
   'v9_wire.js',
-  'v9_ui.js'
+  'v9_ui.js',
+  ...V10_MODS
 ].filter(f => fs.existsSync(path.join(root, 'src', f)));
 
 const extSources = [
@@ -163,7 +191,7 @@ if (payloadMode) {
   const payloadText = JSON.stringify(payloadRows);
   if (payloadText.includes('MutationObserver') || payloadText.includes('归真减负')) throw new Error('Forbidden legacy marker in payload');
   const packed = packPayload(payloadText);
-  const decoded = Buffer.from(lzDecompress(packed.packed)).toString('utf8');
+  const decoded = Buffer.from(inflateRaw(packed.packed)).toString('utf8');
   if (decoded !== payloadText) throw new Error('Payload compression round-trip mismatch');
   bodyScripts.push(`<script${coreEntry.attr}>${coreEntry.body}</script>`);
   bodyScripts.push(`<script id="cyPayload" type="application/x-cy-payload">${packed.base64}</script>`);

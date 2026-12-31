@@ -148,6 +148,18 @@ function ensure(s){
   a.lastResult = a.lastResult && typeof a.lastResult === 'object' ? a.lastResult : null;
   a.lastTournamentResult = a.lastTournamentResult && typeof a.lastTournamentResult === 'object' ? a.lastTournamentResult : null;
   a.lastReward = a.lastReward && typeof a.lastReward === 'object' ? a.lastReward : null;
+  if(!a.v10Claims || typeof a.v10Claims !== 'object' || Array.isArray(a.v10Claims)) a.v10Claims = {};
+  const claimKeys = Object.keys(a.v10Claims);
+  if(claimKeys.length > 32) claimKeys.slice(0, claimKeys.length - 32).forEach(k => delete a.v10Claims[k]);
+  if(!Array.isArray(a.v10Replays)) a.v10Replays = [];
+  a.v10Replays = a.v10Replays.filter(x => x && typeof x === 'object').slice(-24);
+  if(!a.seasonHonors || typeof a.seasonHonors !== 'object' || Array.isArray(a.seasonHonors)) a.seasonHonors = {};
+  const honorKeys = Object.keys(a.seasonHonors);
+  if(honorKeys.length > 12) honorKeys.slice(0, honorKeys.length - 12).forEach(k => delete a.seasonHonors[k]);
+  a.defendStreak = Math.max(0, Math.round(num(a.defendStreak, 0)));
+  a.revengeWins = Math.max(0, Math.round(num(a.revengeWins, 0)));
+  a.revengeLosses = Math.max(0, Math.round(num(a.revengeLosses, 0)));
+  if(a.pending && (typeof a.pending !== 'object' || Array.isArray(a.pending) || !a.pending.token || !a.pending.targetId)) a.pending = null;
   return a;
 }
 
@@ -293,7 +305,7 @@ function fame(s){
   };
 }
 
-function challenge(s, targetId){
+function legacyChallenge(s, targetId){
   s = stateNow(s);
   if(!s) return { ok:false, msg:'命途尚未落笔' };
   const a = ensure(s);
@@ -388,6 +400,287 @@ function challenge(s, targetId){
   syncTitles(s, a);
   echo(s, 'v9_arena_' + now + '_' + a.seq, '天骄榜震动', text, 4);
   return { ok:true, win, overlevel, target:{ id:target.id, name:target.name, realm:target.realm, rank:target.totalRank }, rankBefore, rankAfter, pointsDelta, gains, costs, text, streak:a.streak };
+}
+
+function v10CombatApi(){
+  try { return window.V10Combat && typeof V10Combat.start === 'function' && typeof V10Combat.quickResolve === 'function' ? V10Combat : null; }
+  catch(_){ return null; }
+}
+function arenaEnemySpec(target, kind){
+  const tag = kind === 'revenge' ? '宿敌复仇' : kind === 'defend' ? '守擂迎战' : '天骄榜挑战';
+  return {
+    id:target.id, name:target.name, title:target.title || '榜上天骄', realm:target.realm, layer:target.layer || 1,
+    power:target.power, isBoss:false, signature:tag + '：对手会根据境界与战力临场变招。',
+    mechanics:['arena'], scout:{ weakness:'观察敌方意图；蓄力大招用破招或防御拆解。', counters:['break','defend','dodge'] },
+    rules:{ noFlee:false }
+  };
+}
+function targetSnapshot(target){
+  return {
+    id:target.id, name:target.name, title:target.title || '', realm:target.realm, layer:target.layer || 1,
+    power:target.power, points:target.points || 0, totalRank:target.totalRank || 100,
+    isRival:!!target.isRival, grudge:target.grudge || 0, worldId:target.worldId || worldIdOf(null)
+  };
+}
+function v10Challenge(s, targetId, opts){
+  opts = opts || {};
+  const V = v10CombatApi();
+  if(!V) return null;
+  s = stateNow(s);
+  if(!s) return { ok:false, msg:'命途尚未落笔' };
+  const a = ensure(s), now = nowMonth(s);
+  if(a.pending){
+    const active = typeof V.loadBattle === 'function' ? V.loadBattle(s, a.pending.battleId) : null;
+    return { ok:false, pending:true, battleId:a.pending.battleId, battle:active || undefined, msg:'已有一场天骄挑战待完成，请先继续或放弃' };
+  }
+  if(a.lastChallengeAt >= now && !opts.ignoreCooldown) return { ok:false, msg:'本月已经挑战过，下月再战' };
+  const target = geniuses(s, a.season).find(g => g.id === targetId);
+  if(!target) return { ok:false, msg:'榜上没有这位天骄' };
+  const mode = opts.mode === 'auto' ? 'auto' : opts.mode === 'quick' ? 'quick' : 'manual';
+  const kind = ['challenge','defend','revenge'].indexOf(opts.kind) >= 0 ? opts.kind : 'challenge';
+  const beforeAt = a.lastChallengeAt, beforeSeq = a.seq;
+  a.lastChallengeAt = now; a.seq += 1;
+  const token = 'v10a_' + now + '_' + a.seq;
+  const snap = targetSnapshot(target);
+  const meta = {
+    source:'arena', deferReward:true, legacySettle:false, persistHp:false,
+    arena:{ completeOnFinish:true, token, targetId:target.id, target:snap, kind, startedAt:now, mode }
+  };
+  const battleOpts = { mode, enemy:arenaEnemySpec(target, kind), id:token, meta, reward:null, maxTurns:opts.maxTurns };
+  if(mode === 'manual'){
+    const started = V.start(s, battleOpts);
+    if(!started || !started.ok){ a.lastChallengeAt = beforeAt; a.seq = beforeSeq; return started || { ok:false, msg:'战斗无法启动' }; }
+    a.pending = { token, targetId:target.id, battleId:started.id, mode, kind, at:now, target:snap };
+    return { ok:true, pending:true, mode, kind, target:snap, battleId:started.id, battle:started.battle, text:'已进入天骄战，手动出招决定胜负。' };
+  }
+  a.pending = { token, targetId:target.id, battleId:token, mode, kind, at:now, target:snap };
+  let result;
+  if(mode === 'quick') result = V.quickResolve(s, battleOpts);
+  else {
+    const started = V.start(s, battleOpts);
+    result = started && started.ok ? V.resolve(s, started.battle) : started;
+  }
+  if(result && result.arena) return result.arena;
+  if(result && result.result && result.result.arena) return result.result.arena;
+  if(result && result.ok === false){
+    if(a.pending && a.pending.token === token) a.pending = null;
+    return result;
+  }
+  return result || { ok:false, msg:'天骄战未能结算' };
+}
+function challenge(s, targetId, opts){
+  s = stateNow(s);
+  opts = opts || {};
+  const mode = String(opts.mode || (opts.v10 === true ? 'manual' : '')).toLowerCase();
+  if(opts.legacy === true || !mode || mode === 'legacy' || !v10CombatApi()) return legacyChallenge(s, targetId);
+  if(mode === 'manual' || mode === 'auto' || mode === 'quick') return v10Challenge(s, targetId, Object.assign({}, opts, { mode }));
+  return legacyChallenge(s, targetId);
+}
+function startChallenge(s, targetId, opts){
+  return challenge(s, targetId, Object.assign({}, opts || {}, { mode:(opts && opts.mode) || 'manual' }));
+}
+function quickChallenge(s, targetId, opts){
+  return challenge(s, targetId, Object.assign({}, opts || {}, { mode:'quick' }));
+}
+
+function applyArenaChallenge(s, target, win, opts){
+  opts = opts || {};
+  const a = ensure(s), now = nowMonth(s);
+  const pRow = playerRow(s, a);
+  const overlevel = target.realm > pRow.realm;
+  const lower = target.realm < pRow.realm - 1;
+  const kind = ['challenge','defend','revenge'].indexOf(opts.kind) >= 0 ? opts.kind : 'challenge';
+  const rankBefore = a.rank;
+  let rankAfter = rankBefore, pointsDelta = 0, text = '';
+  const gains = [], costs = [];
+  a.lastChallengeAt = Math.max(a.lastChallengeAt, now);
+  if(win){
+    a.wins += 1; a.streak += 1;
+    if(overlevel) a.overWins = num(a.overWins, 0) + 1;
+    const basePts = overlevel ? 40 : lower ? 12 : 25;
+    const streakBonus = Math.min(20, a.streak * 3);
+    const rankBonus = target.totalRank > 0 && target.totalRank <= 10 ? 20 : 0;
+    pointsDelta = basePts + streakBonus + rankBonus;
+    if(kind === 'defend'){
+      a.defendStreak = Math.max(0, num(a.defendStreak, 0)) + 1;
+      pointsDelta += Math.min(15, a.defendStreak * 2);
+      gains.push('连续守擂 ' + a.defendStreak + ' 场');
+    }
+    if(kind === 'revenge' && target.isRival){
+      a.revengeWins = Math.max(0, num(a.revengeWins, 0)) + 1;
+      gains.push('宿敌复仇成功');
+    }
+    a.points = Math.round(num(a.points, 0) + pointsDelta);
+    if(target.totalRank > 0 && target.totalRank <= 100){
+      if(rankBefore === 0 || target.totalRank < rankBefore) rankAfter = target.totalRank;
+      else rankAfter = Math.max(1, rankBefore - 2);
+    } else {
+      if(rankBefore === 0 && a.points >= 60) rankAfter = 100;
+      else if(rankBefore > 0) rankAfter = Math.max(1, rankBefore - 1);
+    }
+    a.rank = rankAfter;
+    const stonesGain = (overlevel ? 60 : 30) + (target.totalRank > 0 && target.totalRank <= 10 ? 30 : 0) + Math.min(30, a.streak * 5) + (kind === 'defend' ? 10 + Math.min(20, a.defendStreak * 2) : 0) + (kind === 'revenge' && target.isRival ? 20 : 0);
+    addStones(s, stonesGain); gains.push('灵石 +' + stonesGain);
+    if(overlevel){
+      const n = grantFragment(s, 1); gains.push(n ? '帝经残页 +1' : '越级感悟');
+      addInsight(s, 1); gains.push('悟性 +1');
+      hype(s, '越级', 'mid', '越级挑战成功！' + target.name + '被一拳打飞！');
+    } else hype(s, '打脸', 'small', '挑战成功！');
+    if(target.isRival){
+      a.rivalSlaps = num(a.rivalSlaps, 0) + 1;
+      const repGain = politicsRep(s, 5 + (kind === 'revenge' ? 3 : 0), worldIdOf(s));
+      gains.push('界域声望 +' + repGain);
+      gains.push('当众打脸仇家 ' + target.name);
+      hype(s, '打脸', 'big', '当众打脸！' + target.name + '放狠话反被反杀！');
+    }
+    if(kind === 'defend') text = '你守擂成功，连胜推至 ' + a.defendStreak + ' 场，围观修士高声喝彩。';
+    else if(kind === 'revenge' && target.isRival) text = '宿敌复仇成功！你当众击败' + target.name + '，旧怨一朝清算，排名升至第 ' + (rankAfter || '—') + ' 位。';
+    else if(target.isRival) text = target.name + '赛前放话「三招之内让你跪下」。你上台，一拳。全场死寂——' + target.name + '飞了出去！当众打脸成功！';
+    else if(overlevel) text = '你以' + realmName(pRow.realm) + '越级挑战' + realmName(target.realm) + '的' + target.name + '！' + target.name + '连退七步，围观天骄集体失声：「此子……恐怖如斯！」';
+    else text = '你击败' + target.name + '，排名升至第 ' + (rankAfter || '—') + ' 位。';
+    if(rankAfter === 1 && rankBefore !== 1){ gains.push('登顶诸天总榜第一'); hype(s, '震惊', 'big', '诸天第一天骄！'); }
+    if(rankAfter > 0) politicsRep(s, rankAfter <= 10 ? 3 : 1, worldIdOf(s));
+    try { if(window.V9Sect && typeof V9Sect.onArenaWin === 'function') V9Sect.onArenaWin(s, { targetId:target.id, overlevel, rank:rankAfter }); } catch(_){}
+  } else {
+    a.losses += 1; a.streak = 0;
+    if(overlevel) a.honorLosses = num(a.honorLosses, 0) + 1;
+    if(kind === 'defend') a.defendStreak = 0;
+    if(kind === 'revenge') a.revengeLosses = Math.max(0, num(a.revengeLosses, 0)) + 1;
+    const drop = overlevel ? 2 : 4;
+    rankAfter = rankBefore > 0 ? Math.min(100, rankBefore + drop) : 0;
+    a.rank = rankAfter;
+    pointsDelta = overlevel ? -5 : -10;
+    a.points = Math.max(0, Math.round(num(a.points, 0) + pointsDelta));
+    const consol = overlevel ? 15 : 8;
+    addStones(s, consol); gains.push('虽败犹荣：灵石 +' + consol);
+    if(overlevel){ addInsight(s, 1); gains.push('虽败犹荣：悟性 +1'); }
+    costs.push(rankBefore > 0 ? ('排名下降：第 ' + rankBefore + ' → 第 ' + rankAfter) : '排名未升');
+    if(opts.status === 'fled') text = '你脱离战斗，天骄榜记为守擂失利，未获排名奖励。';
+    else if(kind === 'defend') text = '守擂失利，' + target.name + '攻破擂台，连续守擂中断。';
+    else if(kind === 'revenge' && target.isRival) text = '复仇未成，' + target.name + '再胜一场，旧怨更深。';
+    else if(overlevel) text = '你越级挑战' + target.name + '，虽败犹荣！围观天骄记住了你的名字，还得了神秘老者赏识。';
+    else text = '你不敌' + target.name + '，排名下滑，但虽败犹荣，得了一份安慰奖。';
+    hype(s, '越级', 'small', '虽败犹荣！');
+  }
+  const token = opts.token || ('v10a_' + now + '_' + a.seq);
+  const battleId = opts.battleId || '';
+  const row = {
+    id:'ch_' + now + '_' + a.seq, token, battleId, replayId:battleId || token, at:now, kind,
+    targetId:target.id, targetName:target.name, targetRank:target.totalRank || 100,
+    targetRealm:target.realm, overlevel, win, pointsDelta, rankBefore, rankAfter,
+    gains:gains.slice(), costs:costs.slice(), text, mode:opts.mode || 'manual'
+  };
+  pushCap(a.challenges, row, 20, false);
+  pushCap(a.history, { at:now, kind:'challenge', title:(win ? (kind === 'defend' ? '守擂 · ' : kind === 'revenge' ? '复仇 · ' : overlevel ? '越级挑战 · ' : '挑战 · ') : (kind === 'defend' ? '守擂失利 · ' : kind === 'revenge' ? '复仇失利 · ' : '挑战失利 · ')) + target.name, text, gains:gains.slice(), costs:costs.slice(), win, overlevel, rankBefore, rankAfter }, 40, false);
+  a.lastResult = row;
+  syncTitles(s, a);
+  echo(s, 'v9_arena_' + token, '天骄榜震动', text, 4);
+  return { ok:true, win, overlevel, kind, target:{ id:target.id, name:target.name, realm:target.realm, rank:target.totalRank || 100 }, rankBefore, rankAfter, pointsDelta, gains, costs, text, streak:a.streak, defendStreak:a.defendStreak, revengeWins:a.revengeWins, replayId:battleId || token, row };
+}
+
+function completeV10Challenge(s, battle, status){
+  s = stateNow(s);
+  if(!s || !battle) return null;
+  const a = ensure(s), meta = battle.meta && battle.meta.arena;
+  if(!meta || !meta.targetId) return null;
+  const token = String(meta.token || battle.id || '');
+  if(token && a.v10Claims[token]) return Object.assign({}, JSON.parse(JSON.stringify(a.v10Claims[token])), { duplicate:true });
+  if(a.pending && a.pending.token && token && a.pending.token !== token) return { ok:false, msg:'这场战斗不属于当前待结算的天骄挑战' };
+  const all = geniuses(s, a.season);
+  const target = all.find(g => g.id === meta.targetId) || (meta.target && meta.target.id ? Object.assign({ totalRank:100 }, meta.target) : null);
+  if(!target) return { ok:false, msg:'天骄榜目标已失效' };
+  const win = status === 'won';
+  const result = applyArenaChallenge(s, target, win, { token, battleId:battle.id, mode:meta.mode || battle.mode, kind:meta.kind || 'challenge', status });
+  const replayRow = {
+    id:token || battle.id, battleId:battle.id || token, at:nowMonth(s), targetId:target.id, targetName:target.name,
+    win, status, turns:battle.turn || 0, mode:meta.mode || battle.mode || 'manual', kind:meta.kind || 'challenge',
+    replayId:battle.id || token, text:result.text
+  };
+  pushCap(a.v10Replays, replayRow, 24, false);
+  if(token) a.v10Claims[token] = JSON.parse(JSON.stringify(result));
+  const keys = Object.keys(a.v10Claims);
+  if(keys.length > 32) keys.slice(0, keys.length - 32).forEach(k => delete a.v10Claims[k]);
+  if(a.pending && a.pending.token === token) a.pending = null;
+  combatSettle(s, { win, id:'v9arena_v10_' + (token || battle.id || a.seq), name:target.name, source:'arena' });
+  return result;
+}
+
+function defendStreak(s, opts){
+  opts = opts || {};
+  s = stateNow(s);
+  if(!s) return { ok:false, msg:'命途尚未落笔' };
+  if(!v10CombatApi()) return { ok:false, msg:'V10 战斗模块尚未载入' };
+  const a = ensure(s);
+  const all = geniuses(s, a.season).filter(g => g.id !== 'player').slice(0, 20);
+  if(!all.length) return { ok:false, msg:'榜上暂无可守擂的对手' };
+  let target = null;
+  if(opts.targetId) target = all.find(g => g.id === opts.targetId) || null;
+  if(!target) target = all[(Math.max(0, num(a.defendStreak, 0)) + 3) % all.length];
+  const res = challenge(s, target.id, { mode:opts.mode || 'quick', kind:'defend', ignoreCooldown:!!opts.ignoreCooldown });
+  if(res && res.ok && res.kind === 'defend') res.defendStreak = a.defendStreak;
+  return res;
+}
+function rivalRevenge(s, opts){
+  opts = opts || {};
+  s = stateNow(s);
+  if(!s) return { ok:false, msg:'命途尚未落笔' };
+  if(!v10CombatApi()) return { ok:false, msg:'V10 战斗模块尚未载入' };
+  const a = ensure(s);
+  const rivals = board(s).rivals || [];
+  if(!rivals.length) return { ok:false, msg:'榜上暂无宿敌可复仇' };
+  let target = opts.targetId ? rivals.find(r => r.id === opts.targetId) : rivals[0];
+  if(!target) target = rivals[0];
+  const res = challenge(s, target.id, { mode:opts.mode || 'quick', kind:'revenge', ignoreCooldown:!!opts.ignoreCooldown });
+  if(res && res.ok && res.kind === 'revenge') res.revengeWins = a.revengeWins;
+  return res;
+}
+function seasonHonor(s){
+  s = stateNow(s);
+  if(!s) return null;
+  const a = ensure(s), f = fame(s), key = String(a.season);
+  const saved = a.seasonHonors[key] && typeof a.seasonHonors[key] === 'object' ? a.seasonHonors[key] : null;
+  return {
+    ok:true, season:a.season, rank:a.rank, tier:f.tier, points:a.points, wins:a.wins, losses:a.losses,
+    streak:a.streak, overWins:a.overWins, honorLosses:a.honorLosses, defendStreak:a.defendStreak,
+    revengeWins:a.revengeWins, titles:a.titles.slice(), claimed:!!(saved && saved.claimed), honor:saved ? JSON.parse(JSON.stringify(saved)) : null
+  };
+}
+function claimSeasonHonor(s){
+  s = stateNow(s);
+  if(!s) return { ok:false, msg:'命途尚未落笔' };
+  const a = ensure(s), key = String(a.season);
+  if(a.rank <= 0) return { ok:false, msg:'尚未登上天骄榜，暂无可领赛季荣誉' };
+  const saved = a.seasonHonors[key];
+  if(saved && saved.claimed) return { ok:true, already:true, season:a.season, honor:JSON.parse(JSON.stringify(saved)), text:'本赛季荣誉已领取。' };
+  const tier = a.rank === 1 ? '诸天第一天骄' : a.rank <= 10 ? '名动诸天' : a.rank <= 50 ? '一方天骄' : '榜上有名';
+  const stones = a.rank === 1 ? 120 : a.rank <= 10 ? 60 : a.rank <= 50 ? 30 : 15;
+  const insight = a.rank <= 10 ? 2 : 1;
+  addStones(s, stones); addInsight(s, insight);
+  const honor = { season:a.season, rank:a.rank, tier, stones, insight, at:nowMonth(s), claimed:true };
+  a.seasonHonors[key] = honor;
+  pushCap(a.history, { at:nowMonth(s), kind:'honor', title:'赛季荣誉 · ' + tier, text:'第 ' + a.season + ' 赛季荣誉结算：灵石 +' + stones + '，悟性 +' + insight + '。', gains:['灵石 +' + stones, '悟性 +' + insight], costs:[] }, 40, false);
+  syncTitles(s, a);
+  return { ok:true, already:false, season:a.season, honor:JSON.parse(JSON.stringify(honor)), gains:['灵石 +' + stones, '悟性 +' + insight], text:'领取第 ' + a.season + ' 赛季荣誉：' + tier + '。' };
+}
+function arenaReplays(s){
+  s = stateNow(s);
+  if(!s) return [];
+  const a = ensure(s);
+  let live = [];
+  try { if(v10CombatApi() && V10Combat.replays) live = V10Combat.replays(s) || []; } catch(_){}
+  return a.v10Replays.slice().reverse().map(row => {
+    const detail = live.find(r => r && (r.battleId === row.battleId || r.id === row.replayId || r.id === row.battleId)) || null;
+    return Object.assign({}, row, { detail:detail ? JSON.parse(JSON.stringify(detail)) : null });
+  });
+}
+function arenaReplay(s, id){
+  const list = arenaReplays(s);
+  return list.find(r => r && (r.id === id || r.battleId === id || r.replayId === id || r.token === id)) || null;
+}
+function championship(s, opts){
+  const res = enterTournament(s);
+  if(res && res.ok) return Object.assign({}, res, { crossWorld:true, championship:'诸天跨界锦标赛', realBattleSupported:true });
+  return res;
 }
 
 function makeEntrants(s, t, count){
@@ -730,9 +1023,11 @@ function visible(s){
 function rowHtml(r, s, a, now){
   const E = esc;
   const can = !r.isPlayer && a.lastChallengeAt < now;
+  const hasV10 = !!v10CombatApi();
   const tag = r.isPlayer ? '（你）' : r.isRival ? '（仇家）' : '';
   return '<div class="v8-row"><b>#' + r.rank + ' ' + E(r.name) + tag + '</b><span>' + E(realmName(r.realm)) + ' · 战力 ' + r.power + ' · 积分 ' + r.points +
-    (r.isPlayer ? '' : ' <button type="button" class="v8-inline-btn" data-v9arena="challenge" data-target="' + E(r.id) + '"' + (can ? '' : ' disabled') + '>' + (r.overlevel ? '越级挑战' : '挑战') + '</button>') + '</span></div>';
+    (r.isPlayer ? '' : ' <button type="button" class="v8-inline-btn" data-v9arena="challenge" data-target="' + E(r.id) + '"' + (can ? '' : ' disabled') + '>' + (r.overlevel ? '越级挑战' : '挑战') + '</button>' +
+      (hasV10 ? ' <button type="button" class="v8-inline-btn" data-v9arena="challenge" data-mode="manual" data-target="' + E(r.id) + '"' + (can ? '' : ' disabled') + '>手动</button><button type="button" class="v8-inline-btn" data-v9arena="challenge" data-mode="quick" data-target="' + E(r.id) + '"' + (can ? '' : ' disabled') + '>速战</button>' : '')) + '</span></div>';
 }
 function panelHtml(s){
   s = stateNow(s);
@@ -770,7 +1065,10 @@ function panelHtml(s){
   const titleCard = '<div class="v8-card"><div class="v8-card-head"><b>称号</b><span>' + a.titles.length + ' / ' + TITLES.length + '</span></div>' + titleHtml + '</div>';
   const histHtml = a.history.slice(-6).reverse().map(h => '<div class="v8-row"><b>' + E(h.title) + '</b><span>第 ' + h.at + ' 月 · ' + E(h.text || '') + '</span></div>').join('');
   const histCard = '<div class="v8-card"><div class="v8-card-head"><b>擂台近事</b><span>最多 40 条</span></div>' + (histHtml || '<div class="v8-empty">还没有挑战记录。</div>') + '</div>';
-  return '<section id="v9ArenaPanel" class="v8-panel" data-v9panel="arena">' + headCard + totalCard + realmCard + worldCard + rivalCard + tCard + betCard + titleCard + histCard + '</section>';
+  const v10Card = v10CombatApi() ? '<div class="v8-card"><div class="v8-card-head"><b>策略实战</b><span>真实回合 · 手动/速战</span></div>' +
+    '<div class="v8-note">天骄战可亲自出招，也可一键速战；蓄力、破招、护盾与功法均按真实战斗结算。连续守擂 ' + a.defendStreak + ' 场 · 宿敌复仇 ' + a.revengeWins + ' 胜 · 回放 ' + a.v10Replays.length + ' 条。</div>' +
+    '<div class="v8-actions"><button type="button" class="v8-btn primary" data-v9arena="defend">连续守擂</button><button type="button" class="v8-btn" data-v9arena="revenge">宿敌复仇</button><button type="button" class="v8-btn" data-v9arena="honor">领取赛季荣誉</button></div></div>' : '';
+  return '<section id="v9ArenaPanel" class="v8-panel" data-v9panel="arena">' + headCard + v10Card + totalCard + realmCard + worldCard + rivalCard + tCard + betCard + titleCard + histCard + '</section>';
 }
 function refresh(s){
   const body = document.querySelector('#modalRoot .modal-body[data-v9panel="arena"]');
@@ -794,7 +1092,10 @@ function handleClick(ev){
   if(!s) return;
   const act = el.getAttribute('data-v9arena');
   let res = null;
-  if(act === 'challenge') res = challenge(s, el.getAttribute('data-target') || '');
+  if(act === 'challenge') res = challenge(s, el.getAttribute('data-target') || '', { mode:el.getAttribute('data-mode') || 'manual' });
+  else if(act === 'defend') res = defendStreak(s, {});
+  else if(act === 'revenge') res = rivalRevenge(s, {});
+  else if(act === 'honor') res = claimSeasonHonor(s);
   else if(act === 'enterTournament') res = enterTournament(s);
   else if(act === 'bet') res = bet(s, { kind:'duel', targetId:el.getAttribute('data-target') || '', amount:num(el.getAttribute('data-amount'), 50) });
   else if(act === 'bettour') res = bet(s, { kind:'tournament', targetId:el.getAttribute('data-target') || '', amount:50 });
@@ -810,6 +1111,9 @@ else boot();
 window.V9Arena = {
   version:'9.0.0', TITLES,
   ensure, tick, visible, board, challenge, tournament, enterTournament, bet, titles,
-  titleBonus, fame, playerPower, panelHtml, openPanel
+  titleBonus, fame, playerPower, panelHtml, openPanel,
+  legacyChallenge, startChallenge, quickChallenge, completeV10Challenge,
+  defendStreak, rivalRevenge, seasonHonor, claimSeasonHonor, replays:arenaReplays, replay:arenaReplay,
+  championship
 };
 })();

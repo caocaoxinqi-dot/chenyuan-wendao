@@ -73,9 +73,16 @@ function ensure(s){
     c.run.maxDepth = clamp(Math.round(num(c.run.maxDepth, 4)), 3, 7);
     if(!Array.isArray(c.run.found)) c.run.found = [];
     if(!Array.isArray(c.run.log)) c.run.log = [];
+    if(!Array.isArray(c.run.abilities)) c.run.abilities = [];
+    if(!Array.isArray(c.run.path)) c.run.path = [];
+    if(!c.run.flags || typeof c.run.flags !== 'object' || Array.isArray(c.run.flags)) c.run.flags = {};
     c.run.done = c.run.done === true;
     c.run.coreFound = c.run.coreFound === true;
+    c.run.bossDefeated = c.run.bossDefeated === true;
+    c.run.failed = c.run.failed === true;
     if(c.run.rival && typeof c.run.rival !== 'object') c.run.rival = null;
+    if(c.run.pending && (typeof c.run.pending !== 'object' || !c.run.pending.nodeId)) c.run.pending = null;
+    if(c.run.map && (typeof c.run.map !== 'object' || !c.run.map.nodes)){ c.run.map = null; c.run.pending = null; }
   }
   return c;
 }
@@ -139,6 +146,7 @@ function tick(s, now){
     logSecret(s, c, '新秘境开启，诸天夺宝人闻风而动。', '开启');
     changed++;
   }
+  try { if(window.V10Explore && typeof V10Explore.tick === 'function') V10Explore.tick(s, m); } catch(_){}
   return changed;
 }
 
@@ -163,8 +171,13 @@ function enter(s, id){
   else return { ok:false, msg:'没有秘境令，也没有 20 灵石' };
   realm.taken = true;
   c.run = { realmId:realm.id, depth:0, maxDepth:realm.maxDepth, found:[], coreFound:false, rival:null, done:false, log:[] };
+  try {
+    if(window.V10Explore && typeof V10Explore.buildSecretRun === 'function'){
+      V10Explore.buildSecretRun(s, realm, c.run);
+    }
+  } catch(_){}
   logSecret(s, c, '你踏入了「' + realm.name + '」（' + realm.type + ' · ' + realm.rule + '）。', '进入');
-  return { ok:true, text:'你踏入「' + realm.name + '」。' + realm.rule + '已生效，夺宝开始！', costs:[costText] };
+  return { ok:true, text:'你踏入「' + realm.name + '」。' + realm.rule + '已生效，分支路线已生成，夺宝开始！', costs:[costText] };
 }
 
 function addRelic(s, c, typeId){
@@ -176,13 +189,24 @@ function addRelic(s, c, typeId){
   return row;
 }
 
-function explore(s){
+function explore(s, choice){
   s = stateNow(s);
   if(!s || !s.created) return { ok:false, msg:'命途尚未落笔' };
   const c = ensure(s);
   const run = c.run;
   if(!run) return { ok:false, msg:'尚未进入秘境' };
   if(run.done) return { ok:false, msg:'这一趟已经结束' };
+  if(window.V10Explore && typeof V10Explore.secretExplore === 'function' && run.map){
+    const res = V10Explore.secretExplore(s, choice);
+    if(!res || res.ok === false) return res || { ok:false, msg:'这一步走不通' };
+    if(res.finishRun){
+      const fin = finishRun(s, c, res.finishLead || '', { kind:res.failed ? 'fail' : 'clear' });
+      const out = Object.assign({}, res, { ok:true, run:null, settled:fin });
+      out.text = (res.text ? res.text + ' ' : '') + (fin.text || '');
+      return out;
+    }
+    return res;
+  }
   const seed = seedOf(s);
   const now = nowMonth(s);
   run.depth += 1;
@@ -238,7 +262,9 @@ function seize(s){
   const seed = seedOf(s);
   const key = 'seize:' + run.realmId + ':' + run.depth + ':' + run.rival.name;
   const realm = Math.max(0, num(s.realm, 0)), layer = Math.max(0, num(s.layer, 0));
-  const chance = clamp(0.5 + (realm + layer * 0.25 - run.rival.power) * 0.08, 0.15, 0.92);
+  let bonus = 0;
+  try { if(window.V10Explore && typeof V10Explore.seizeBonus === 'function') bonus = V10Explore.seizeBonus(s); } catch(_){}
+  const chance = clamp(0.5 + (realm + layer * 0.25 - run.rival.power) * 0.08 + bonus, 0.15, 0.96);
   const win = unit(seed, key) < chance;
   const rname = run.rival.name;
   run.rival = null;
@@ -255,7 +281,7 @@ function seize(s){
   return { ok:true, win:false, text:'「' + rname + '」抢先一步，你吃了亏，气血 -' + dmg + '。', costs:['气血 -' + dmg] };
 }
 
-function finishRun(s, c, lead){
+function finishRun(s, c, lead, meta){
   const run = c.run;
   if(!run) return { ok:false, msg:'没有进行中的秘境' };
   if(!run.found.length){
@@ -267,7 +293,8 @@ function finishRun(s, c, lead){
   c.rank += points;
   run.done = true;
   const realm = c.open.find(r => r.id === run.realmId);
-  const name = realm ? realm.name : '秘境';
+  const name = realm ? realm.name : (run.realmName || '秘境');
+  try { if(window.V10Explore && typeof V10Explore.onSecretFinish === 'function') V10Explore.onSecretFinish(s, run, { points:points, found:run.found }, meta || {}); } catch(_){}
   c.run = null;
   logSecret(s, c, (lead || '') + '离开「' + name + '」，此趟夺宝得 ' + points + ' 分。', '结算');
   return { ok:true, text:(lead || '') + '此趟夺宝得 ' + points + ' 分，累计 ' + c.rank + ' 分。', points, found:run.found };
@@ -278,7 +305,7 @@ function leave(s){
   if(!s || !s.created) return { ok:false, msg:'命途尚未落笔' };
   const c = ensure(s);
   if(!c.run) return { ok:false, msg:'没有进行中的秘境' };
-  return finishRun(s, c, '你收手退出。');
+  return finishRun(s, c, '你收手退出。', { kind:'retreat' });
 }
 
 function inherit(s){
@@ -295,7 +322,7 @@ function inherit(s){
   run.coreFound = false;
   logSecret(s, c, '你接下上古传承「' + row.name + '」，悟性 +2。', '传承');
   try { if(window.V9Hype && V9Hype.onHype) V9Hype.onHype(s, '奇遇', '大', '上古传承'); } catch(_){}
-  const res = finishRun(s, c, '传承到手，');
+  const res = finishRun(s, c, '传承到手，', { kind:'inherit' });
   return { ok:true, text:'上古传承到手！' + (res.text || ''), gains:['上古传承（值 80）', '悟性 +2'] };
 }
 
@@ -367,14 +394,30 @@ function panelHtml(s){
   let runHtml = '';
   if(c.run){
     const run = c.run;
-    runHtml = '<div class="v8-card v9-card v9-run"><div class="v8-card-head"><b>正在探索</b><span>第 ' + run.depth + ' / ' + run.maxDepth + ' 层</span></div>' +
-      '<div class="v8-meta">已得：' + (run.found.length ? esc(run.found.map(x => x.name).join('、')) : '暂无') + (run.coreFound ? ' · 核心已现' : '') + '</div>' +
-      '<div class="v9-actions">' +
-      (run.done ? '' : '<button type="button" class="v8-btn" data-v9secret="explore">继续探索</button>') +
-      (run.rival ? '<button type="button" class="v8-btn" data-v9secret="seize">抢他的宝！</button>' : '') +
-      (run.coreFound ? '<button type="button" class="v8-btn" data-v9secret="inherit">接下传承</button>' : '') +
-      '<button type="button" class="v8-btn" data-v9secret="leave">收手离开</button>' +
-      '</div></div>';
+    if(run.map && window.V10Explore && typeof V10Explore.secretRunHtml === 'function'){
+      try { runHtml = V10Explore.secretRunHtml(s, run); } catch(_){ runHtml = ''; }
+    }
+    if(!runHtml){
+      runHtml = '<div class="v8-card v9-card v9-run"><div class="v8-card-head"><b>正在探索</b><span>第 ' + run.depth + ' / ' + run.maxDepth + ' 层</span></div>' +
+        '<div class="v8-meta">已得：' + (run.found.length ? esc(run.found.map(x => x.name).join('、')) : '暂无') + (run.coreFound ? ' · 核心已现' : '') + '</div>' +
+        '<div class="v9-actions">' +
+        (run.done ? '' : '<button type="button" class="v8-btn" data-v9secret="explore">继续探索</button>') +
+        (run.rival ? '<button type="button" class="v8-btn" data-v9secret="seize">抢他的宝！</button>' : '') +
+        (run.coreFound ? '<button type="button" class="v8-btn" data-v9secret="inherit">接下传承</button>' : '') +
+        '<button type="button" class="v8-btn" data-v9secret="leave">收手离开</button>' +
+        '</div></div>';
+    }
+  }
+  let v10Entry = '';
+  if(window.V10Explore && typeof V10Explore.openPanel === 'function'){
+    let v10Info = '';
+    try {
+      const e = V10Explore.ensure(s);
+      if(e) v10Info = '已探明地点 ' + e.stats.locationsDiscovered + ' · 奇藏 ' + Object.keys(e.collection.items).length + ' · 世界事件 ' + e.events.active.length;
+    } catch(_){}
+    v10Entry = '<div class="v8-card v9-card"><div class="v8-card-head"><b>诸天探索 · 开放世界</b><span>V10</span></div>' +
+      '<div class="v8-meta">' + esc(v10Info || '十三界地图、肉鸽秘境、特色副本、奇藏与动态世界事件') + '</div>' +
+      '<div class="v9-actions"><button type="button" class="v8-btn primary" data-v10="openWorld">打开诸天探索地图</button></div></div>';
   }
   const relicHtml = c.relics.length ? c.relics.slice(-12).reverse().map(r =>
     '<div class="v8-card v9-card"><div class="v8-card-head"><b>' + esc(r.name) + '</b><span>值 ' + r.value + '</span></div>' +
@@ -384,6 +427,7 @@ function panelHtml(s){
   const topHtml = rk.top.map((x, i) => '<div class="v9-rank-row' + (x.me ? ' me' : '') + '"><span>' + (i + 1) + '. ' + esc(x.name) + '</span><b>' + x.score + '</b></div>').join('');
   return '<section class="v9-panel" data-v9panel="secret">' +
     '<div class="v9-summary"><span>秘境令 ' + c.tokens + '</span><span>积分 ' + c.rank + '</span><span>' + esc(rk.title) + '</span></div>' +
+    v10Entry +
     runHtml +
     '<h3 class="v9-h">开启中的秘境</h3>' + openHtml +
     '<h3 class="v9-h">秘境榜</h3>' + topHtml +

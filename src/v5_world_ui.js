@@ -360,7 +360,7 @@ function renderOnboardingV5(keepScroll){
 
   const html =
     '<div class="modal-body" style="padding-top:18px">' +
-      '<div class="v5-ob-hero"><div class="v5-ob-seal">命</div><h1 class="v5-ob-title">尘缘问道</h1><div class="v5-ob-sub">6.0 · 每一世都有自己的命</div></div>' +
+      '<div class="v5-ob-hero"><div class="v5-ob-seal">命</div><h1 class="v5-ob-title">尘缘问道</h1><div class="v5-ob-sub">10.0 · 万古仙途，诸天由我</div></div>' +
       freshNote +
       '<label class="field-label" for="playerName">你的道号</label>' +
       '<div class="name-row"><input class="text-input" id="playerName" maxlength="10" value="' + E(d.name||'云归') + '" placeholder="输入 1–10 个字" autocomplete="off"><button class="btn sm soft" id="randNameV5" type="button" data-v5="randName">换名</button></div>' +

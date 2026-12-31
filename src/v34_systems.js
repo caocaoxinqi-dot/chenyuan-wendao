@@ -188,6 +188,16 @@ function hypeCultivationMult(s){
   return 1;
 }
 
+function difficultyGrowthMult(s){
+  try {
+    if(window.V10Core && typeof V10Core.difficultyParams === 'function'){
+      const mult = Number(V10Core.difficultyParams(s || state).growth);
+      if(Number.isFinite(mult) && mult > 0) return mult;
+    }
+  } catch(_){}
+  return 1;
+}
+
 function gainForOnce(modeId){
   const m = CULT_MODES[modeId] || CULT_MODES.gentle;
   const v = ensureV34(state);
@@ -202,7 +212,8 @@ function gainForOnce(modeId){
   const ws = woundSummary(state);
   mult *= ws.meridianMul;
   if(window.V54World) mult *= window.V54World.weatherMods(state, 'cult');
-  const gain = Math.max(1, Math.round(qiMax() * mult * (qiMul/1.12)));
+  const baseGain = Math.max(1, Math.round(qiMax() * mult * (qiMul/1.12)));
+  const gain = Math.max(1, Math.round(baseGain * difficultyGrowthMult(state)));
   return Math.min(gain, Math.max(0, qiMax() - state.qi));
 }
 
@@ -273,13 +284,14 @@ function closedRetreat(months){
   months = Math.max(1, Math.min(120, Math.round(months||6)));
   const v = ensureV34(state);
   const modeId = v.mode || 'gentle';
+  const growthMult = difficultyGrowthMult(state);
   const startRealm = state.realm, startLayer = state.layer, startQiPct = state.qi/qiMax();
   let layersGained = 0, innerCrops = [], spanEvents = [];
   for(let i=0;i<months;i++){
     if(state.mortalDead || effectiveRemain(state) <= 0) break;
     // 按月修炼：小境自动破（不走天劫，但第 9 层大境瓶颈留给玩家抉择）
     const mult = modeId==='surge' ? 0.22 : modeId==='insight' ? 0.13 : 0.115;
-    const g = Math.round(qiMax() * mult * stats().qiMult * 0.92 * hypeCultivationMult(state));
+    const g = Math.round(qiMax() * mult * stats().qiMult * 0.92 * hypeCultivationMult(state) * growthMult);
     addQi(g);
     if(state.qi >= qiMax() && state.layer < 9){
       state.qi = Math.max(0, state.qi - qiMax()*0.08);

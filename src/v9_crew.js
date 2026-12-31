@@ -19,6 +19,10 @@ function trimEnd(list, max){ if(Array.isArray(list) && list.length > max) list.s
 function pushCap(list, row, max){ list.push(row); if(list.length > max) list.splice(0, list.length - max); }
 function arr(v){ return Array.isArray(v) ? v : []; }
 function pick(seed, key, list){ return list[hash(String(seed) + '|' + String(key)) % list.length]; }
+function v10Api(){ try { return window.V10People || null; } catch(_){ return null; } }
+function notifyV10(s, who, action){
+  try { const v = v10Api(); if(v && typeof v.onCrewInteract === 'function') v.onCrewInteract(s, who, action); } catch(_){}
+}
 
 const RED_NAMES = ['苏挽月','沈凝霜','白清歌','洛红衣','顾青萝','云绮罗','叶听雪','姜若离','温如玉','陆雪衣'];
 const RED_ARCH = ['剑仙','丹师','魔女','圣女','狐妖'];
@@ -224,10 +228,61 @@ function syncSectDisciples(s, c){
     arr(x && x.disciples).forEach(d => { if(d) onSectDisciple(s, d); });
   } catch(_){}
 }
+function onV10Disciple(s, d){
+  s = stateNow(s);
+  if(!s || !d) return null;
+  const c = ensure(s);
+  const vid = String(d.id || d.npcId || d.name || '');
+  if(!vid) return null;
+  let row = c.disciples.find(x => x && x.sourceV10Id === vid);
+  if(!row){
+    if(c.disciples.length >= CAP.disciples) return null;
+    row = {
+      id:'dis_v10_' + vid.replace(/[^a-zA-Z0-9_-]/g, '_'), name:String(d.name || '徒弟'),
+      talent:(d.talent === '天骄' || d.talent === '上佳' || d.talent === '变异天骄') ? '天骄' : '废柴',
+      loyalty:clamp(Math.round(num(d.loyalty, 60)), 0, 100), power:Math.max(1, Math.round(num(d.power, 1) * 10) / 10),
+      stage:['入门','成长','出师'].indexOf(d.stage) >= 0 ? d.stage : '入门', alive:d.alive !== false, trouble:'', sourceV10Id:vid
+    };
+    c.disciples.push(row);
+  } else {
+    row.name = String(d.name || row.name);
+    row.loyalty = clamp(Math.round(num(d.loyalty, row.loyalty)), 0, 100);
+    row.power = Math.max(1, Math.round(num(d.power, row.power) * 10) / 10);
+    row.alive = d.alive !== false;
+    if(['入门','成长','出师'].indexOf(d.stage) >= 0) row.stage = d.stage;
+  }
+  syncBond(s, 'disciple', row);
+  return row;
+}
+function onV10Bond(s, info){
+  s = stateNow(s);
+  if(!s || !info || !info.name) return null;
+  const c = ensure(s);
+  let row = c.reds.find(r => r && (r.sourceV10Id === info.id || r.name === info.name));
+  if(!row){
+    if(c.reds.length >= CAP.reds) return null;
+    row = {
+      id:'red_v10_' + String(info.id || 'x').replace(/[^a-zA-Z0-9_-]/g, '_'), name:String(info.name),
+      archetype:String(info.archetype || '道侣'), favor:clamp(Math.round(num(info.favor, 80)), 0, 100),
+      stage:'道侣', alive:true, giftAt:0, talkAt:0, trouble:'', memory:[], sourceV10Id:String(info.id || '')
+    };
+    c.reds.push(row);
+  } else {
+    row.stage = '道侣';
+    row.favor = Math.max(row.favor, clamp(Math.round(num(info.favor, 80)), 0, 100));
+    row.sourceV10Id = row.sourceV10Id || String(info.id || '');
+    row.alive = true;
+    row.trouble = '';
+  }
+  logCrew(s, c, '你与「' + row.name + '」结为道侣，诸天传为美谈。', '道侣');
+  syncBond(s, 'red', row, '你与「' + row.name + '」结为道侣，诸天传为美谈。', '道侣');
+  return row;
+}
 
 function unlocked(s, c){
   if(!s || !s.created || !c) return false;
   if(c.reds.length || c.followers.length || c.disciples.length) return true;
+  try { const v = v10Api(); if(v && typeof v.visible === 'function' && v.visible(s)) return true; } catch(_){}
   try { if(window.V8Bonds && typeof V8Bonds.list === 'function' && V8Bonds.list(s).length) return true; } catch(_){}
   try { if(window.V6Discovery && typeof V6Discovery.isFound === 'function' && V6Discovery.isFound(s, 'people')) return true; } catch(_){}
   return false;
@@ -313,6 +368,7 @@ function talk(s, id){
   pushCap(r.memory, { at:now, text:'月下对谈，好感 +' + gain }, 12);
   logCrew(s, c, '与「' + r.name + '」对谈，好感 +' + gain + '（' + r.stage + '）', '互动');
   syncBond(s, 'red', r, '与「' + r.name + '」对谈，好感 +' + gain + '（' + r.stage + '）', '交心');
+  notifyV10(s, r, 'talk');
   return { ok:true, text:'与「' + r.name + '」对谈半日，好感 +' + gain + '。', gains:['好感 +' + gain], costs:['耗时 1 月'] };
 }
 
@@ -332,6 +388,7 @@ function gift(s, id){
   pushCap(r.memory, { at:now, text:'收下你的礼，好感 +10' }, 12);
   logCrew(s, c, '给「' + r.name + '」送了礼，好感 +10（' + r.stage + '）', '送礼');
   syncBond(s, 'red', r, '给「' + r.name + '」送了礼，好感 +10（' + r.stage + '）', '送礼');
+  notifyV10(s, r, 'gift');
   return { ok:true, text:'「' + r.name + '」收下你的礼，好感 +10。', gains:['好感 +10'], costs:['灵石 -30'] };
 }
 
@@ -350,6 +407,7 @@ function confess(s, id){
   logCrew(s, c, '你与「' + r.name + '」结为道侣，诸天传为美谈。', '道侣');
   syncBond(s, 'red', r, '你与「' + r.name + '」结为道侣，诸天传为美谈。', '道侣');
   try { if(window.V9Hype && V9Hype.onHype) V9Hype.onHype(s, '红颜', '大', '道侣结成'); } catch(_){}
+  notifyV10(s, r, 'confess');
   return { ok:true, text:'你与「' + r.name + '」结为道侣！', gains:['道侣：' + r.name, '战斗助战 +8%'], costs:['灵石 -200'] };
 }
 
@@ -369,6 +427,7 @@ function rescue(s, id){
   c.favor = clamp(c.favor + 3, 0, 100);
   logCrew(s, c, '「你动我的人？」你出手替「' + who.name + '」打脸，当众镇场。', '打脸');
   syncBond(s, r ? 'red' : f ? 'follower' : 'disciple', who, '「你动我的人？」你出手替「' + who.name + '」打脸，当众镇场。', '救场');
+  if(r) notifyV10(s, r, 'rescue');
   try { if(window.V9Hype && V9Hype.onHype) V9Hype.onHype(s, '打脸', '中', '护短打脸'); } catch(_){}
   return { ok:true, text:'「你动我的人？」你出手替「' + who.name + '」打脸，当众镇场！', gains:[who.name + ' 好感/忠诚 +15'], costs:['气血 -10'] };
 }
@@ -401,6 +460,7 @@ function soothe(s, id){
   r.favor = clamp(r.favor + 2, 0, 100);
   logCrew(s, c, '你哄好了「' + r.name + '」，后院火气消了些。', '安抚');
   syncBond(s, 'red', r, '你哄好了「' + r.name + '」，后院火气消了些。', '安抚');
+  notifyV10(s, r, 'soothe');
   return { ok:true, text:'你哄好了「' + r.name + '」，吃醋值 -20。', gains:['吃醋 -20'], costs:['灵石 -10'] };
 }
 
@@ -478,6 +538,7 @@ function tick(s, now){
     }
   });
   if(changed) syncCrewBonds(s, c);
+  try { const v = v10Api(); if(v && typeof v.tick === 'function') v.tick(s, m); } catch(_){}
   return changed;
 }
 
@@ -486,8 +547,10 @@ function support(s){
   if(!c) return { power:0, guard:0, trade:0, alchemy:0, charm:0, list:[] };
   let power = 0, guard = 0, trade = 0, alchemy = 0, charm = 0;
   const list = [];
+  const hasV10 = !!v10Api();
   c.reds.forEach(r => {
     if(!r.alive) return;
+    if(hasV10 && r.sourceV10Id) return;
     if(r.stage === '道侣'){ power += 0.08; list.push(r.name + '（道侣）'); }
     else if(r.stage === '倾心'){ power += 0.04; list.push(r.name); }
     if(r.archetype === '丹师'){ alchemy += 0.02 + r.favor * 0.0003; list.push(r.name + '（丹道）'); }
@@ -510,6 +573,15 @@ function support(s){
     power += 0.02;
     list.push(d.name + '（宗门弟子）');
   });
+  try {
+    const v = v10Api();
+    if(v && typeof v.support === 'function'){
+      const extra = v.support(s) || {};
+      power += num(extra.power, 0); guard += num(extra.guard, 0); trade += num(extra.trade, 0);
+      alchemy += num(extra.alchemy, 0); charm += num(extra.charm, 0);
+      arr(extra.list).forEach(t => { if(t) list.push(String(t)); });
+    }
+  } catch(_){}
   return {
     power:Math.min(0.5, Math.round(power * 100) / 100),
     guard:Math.min(0.2, Math.round(guard * 100) / 100),
@@ -566,8 +638,19 @@ function panelHtml(s){
   const cands = candidates(s).map(x => '<div class="v8-card v9-card"><div class="v8-card-head"><b>' + esc(x.name) + '</b><span>' + (x.kind === 'red' ? esc(x.archetype) + ' · 红颜' : x.kind === 'follower' ? esc(x.origin) + ' · ' + esc(x.specialty) : esc(x.talent) + ' · 徒弟') + '</span></div>' +
     '<div class="v8-meta">' + esc(x.desc) + '</div>' +
     '<div class="v9-actions"><button type="button" class="v8-btn" data-v9crew="recruit" data-id="' + esc(x.id) + '">招揽（' + x.cost + ' 灵石）</button></div></div>').join('');
+  let v10Card = '';
+  try {
+    const v = v10Api();
+    if(v && typeof v.visible === 'function' && v.visible(s)){
+      const sum = typeof v.summary === 'function' ? (v.summary(s) || {}) : {};
+      v10Card = '<h3 class="v9-h">人物生态 · 情缘资料片</h3><div class="v8-card v9-card"><div class="v8-card-head"><b>人间群像</b><span>' + esc(sum.line || 'V10.0') + '</span></div>' +
+        '<div class="v8-meta">' + esc(sum.detail || '独立人生、深度道侣、血脉家族、师徒兄弟、宿敌与跨世情缘。') + '</div>' +
+        '<div class="v9-actions"><button type="button" class="v8-btn primary" data-v10open="1">进入人物生态</button></div></div>';
+    }
+  } catch(_){}
   return '<section class="v9-panel" data-v9panel="crew">' +
     '<div class="v9-summary"><span>班底人气 ' + c.favor + '</span><span>后院吃醋 ' + c.jealousy + '</span><span>红颜 ' + c.reds.length + ' · 追随者 ' + c.followers.length + ' · 徒弟 ' + c.disciples.length + '</span></div>' +
+    v10Card +
     '<h3 class="v9-h">红颜知己</h3>' + reds +
     '<h3 class="v9-h">追随者</h3>' + fols +
     '<h3 class="v9-h">徒弟</h3>' + diss +
@@ -583,6 +666,6 @@ function openPanel(){
 
 window.V9Crew = {
   version:'9.0.0', ensure, tick, visible, candidates, recruit, talk, gift, confess, rescue, winBack, soothe, support, list,
-  onSectDisciple, onAuctionGift, panelHtml, openPanel
+  onSectDisciple, onAuctionGift, onV10Disciple, onV10Bond, panelHtml, openPanel
 };
 })();

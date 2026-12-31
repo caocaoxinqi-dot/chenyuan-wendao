@@ -949,3 +949,643 @@ window.V9Auction = {
   pressure, shill, blackMarket, buyBlack, settle, ambush, panelHtml, openPanel
 };
 })();
+
+/* ══════════════════════════════════════════════════════════════════════════
+   尘缘问道 V10.0 · V10Auction —— 拍卖会与鉴宝重制（独立附加层）
+   本段是独立 IIFE，不改变 V9Auction 既有行为，只在其上叠加：
+   NPC 性格竞拍 / 暗标 / 委托寄售 / 以物换物 / 特别邀请函 / 地下黑市 /
+   玩家自办拍卖行 / 古董鉴定 / 赌石 / 残器修复 / 古卷解读
+   ══════════════════════════════════════════════════════════════════════════ */
+(function(){
+'use strict';
+const I = window.V10Items;
+if(!I) return;
+
+function hash(str){
+  let h = 2166136261 >>> 0; str = String(str == null ? '' : str);
+  for(let i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  h ^= h >>> 16; h = Math.imul(h, 2246822507) >>> 0;
+  h ^= h >>> 13; h = Math.imul(h, 3266489909) >>> 0;
+  return (h ^ (h >>> 16)) >>> 0;
+}
+function rnd(seed, key){ return hash(String(seed) + '|' + String(key)) / 4294967296; }
+function num(v, d){ const n = Number(v); return Number.isFinite(n) ? n : (d === undefined ? 0 : d); }
+function clamp(n, a, b){ return Math.max(a, Math.min(b, n)); }
+function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, function(ch){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]; }); }
+function seedOf(s){ return String((s && s.v6Life && s.v6Life.seed) || (s && s.worldSeed) || 'seed'); }
+function nowMonth(s){ return Math.max(1, Math.round(num(s && s.worldMonths, 1))); }
+function stateNow(s){ return s || (typeof state !== 'undefined' ? state : (window.state || null)); }
+function addStones(s, n){ s.stones = Math.max(0, Math.round(num(s.stones, 0) + num(n, 0))); return s.stones; }
+function spend(s, n){ n = Math.round(num(n, 0)); if(n <= 0) return true; if(num(s.stones, 0) < n) return false; addStones(s, -n); return true; }
+function bagOf(s, k){ return Math.max(0, Math.round(num((s.bag || {})[k], 0))); }
+function bagAdd(s, k, n){ const q = Math.round(num(n, 0)); if(!q) return; s.bag = s.bag || {}; s.bag[k] = Math.max(0, Math.round(num(s.bag[k], 0) + q)); }
+function bagTake(s, k, n){ n = Math.round(num(n, 0)); if(n <= 0) return true; if(bagOf(s, k) < n) return false; s.bag[k] = bagOf(s, k) - n; return true; }
+function craftApi(){ return window.V10Craft || null; }
+function appraiseLv(s){ try{ const C = craftApi(); if(C && C.levelOf) return Math.max(0, C.levelOf(s, 'appraise')); }catch(_){} return 0; }
+function forgeLv(s){ try{ const C = craftApi(); if(C && C.levelOf) return Math.max(0, C.levelOf(s, 'forge')); }catch(_){} return 0; }
+function trainAppraise(s, xp){ try{ const C = craftApi(); if(C && C.train) C.train(s, 'appraise', Math.round(xp)); }catch(_){} }
+function trainForge(s, xp){ try{ const C = craftApi(); if(C && C.levelOf && C.levelOf(s, 'forge') >= 0 && C.train) C.train(s, 'forge', Math.round(xp)); }catch(_){} }
+
+const KIND_NAME = { relic:'残器', stone:'赌石', scroll:'古卷', antique:'古董', treasure:'奇珍' };
+const PERSONAS = {
+  fierce:{ name:'豪客', aggr:1.10, brave:0.96, desc:'志在必得，屡屡加价' },
+  calm:{ name:'雅士', aggr:0.78, brave:0.82, desc:'从容出价，量力而行' },
+  collector:{ name:'藏家', aggr:0.96, brave:0.98, desc:'痴迷古物，重金以求' },
+  speculator:{ name:'掮客', aggr:0.90, brave:0.62, desc:'唯利是图，见风转舵' },
+  timid:{ name:'散户', aggr:0.50, brave:0.45, desc:'囊中羞涩，浅尝辄止' }
+};
+const NPC_NAMES = ['云中鹤','铁算盘','柳三娘','墨无涯','金满堂','白鹤生','花解语','石敢当','孙不二','周天师','陆沉','司空摘星','燕南飞','钱多多','冯老七','苏半城','雷万钧','方寸心','古月','南宫问'];
+
+/* ══════════ 状态 ══════════ */
+function ensure(s){
+  s = stateNow(s); if(!s || typeof s !== 'object') return null;
+  let a = s.v10Auction;
+  if(!a || typeof a !== 'object' || Array.isArray(a)) a = s.v10Auction = {};
+  if(!Array.isArray(a.consign)) a.consign = [];
+  if(!Array.isArray(a.owned)) a.owned = [];
+  if(!Array.isArray(a.black)) a.black = [];
+  if(!Array.isArray(a.board)) a.board = [];
+  if(!Array.isArray(a.log)) a.log = [];
+  if(a.rep === undefined) a.rep = 0;
+  if(a.invite === undefined) a.invite = 1;
+  if(a.seq === undefined) a.seq = 1;
+  if(a.lastTick === undefined) a.lastTick = 0;
+  if(a.boardAt === undefined) a.boardAt = 0;
+  if(a.blackAt === undefined) a.blackAt = 0;
+  if(a.host === undefined) a.host = null;
+  if(a.session === undefined) a.session = null;
+  if(a.seal === undefined) a.seal = null;
+  if(!a.stats || typeof a.stats !== 'object') a.stats = { bought:0, sold:0, profit:0, appraise:0, gamble:0, relic:0, scroll:0, hosted:0 };
+  return a;
+}
+function accuracy(s){
+  const a = ensure(s);
+  return clamp(0.28 + appraiseLv(s) * 0.075 + Math.min(0.22, num(a.rep, 0) / 900), 0.2, 0.97);
+}
+function log(a, text){ a.log.unshift({ at:0, text:text }); if(a.log.length > 40) a.log.length = 40; }
+
+/* ══════════ 拍场货板 ══════════ */
+function refreshBoard(s, m){
+  const a = ensure(s), seed = seedOf(s) + '|board|' + m;
+  const idx = []; for(let k = 0; k < I.LOTS.length; k++) idx.push(k);
+  for(let k = idx.length - 1; k > 0; k--){ const j = hash(seed + '|' + k) % (k + 1); const t = idx[k]; idx[k] = idx[j]; idx[j] = t; }
+  a.board = idx.slice(0, 8).map(function(i){ const l = I.LOTS[i]; return { lotId:l.id, at:m }; });
+  a.boardAt = m;
+}
+function boardLots(s){
+  const a = ensure(s); if(!a) return [];
+  if(a.boardAt !== nowMonth(s)) refreshBoard(s, nowMonth(s));
+  return a.board.map(function(b){ return I.LOT_BY_ID[b.lotId]; }).filter(Boolean);
+}
+function estimate(s, lot){
+  const acc = accuracy(s), seed = seedOf(s) + '|est|' + lot.id + '|' + nowMonth(s);
+  const noise = (1 - acc) * 0.95;
+  const f = 1 + (rnd(seed, 'f') * 2 - 1) * noise;
+  const est = Math.max(1, Math.round(lot.value * f));
+  return { est:est, lo:Math.max(1, Math.round(est * 0.85)), hi:Math.round(est * 1.18), conf:acc };
+}
+function appraiseLot(lotId){
+  const s = stateNow(); if(!s) return { ok:false, msg:'尚未入世' };
+  const a = ensure(s), lot = I.LOT_BY_ID[lotId];
+  if(!lot) return { ok:false, msg:'并无此物' };
+  const e = estimate(s, lot);
+  a.seq += 1; a.stats.appraise += 1;
+  trainAppraise(s, 5 + (lot.grade || 1) * 3);
+  return { ok:true, est:e.est, lo:e.lo, hi:e.hi, conf:e.conf,
+    msg:'细观「' + lot.name + '」：估' + e.est + ' 石（' + e.lo + '～' + e.hi + '，成色把握 ' + Math.round(e.conf * 100) + '%）' };
+}
+function kindOf(lot){ return KIND_NAME[lot.kind] || '杂物'; }
+
+/* ══════════ 公开竞价 · 真人 NPC 竞拍 ══════════ */
+function makeBidders(s, lotId, tag){
+  const seed = seedOf(s) + '|bid|' + lotId + '|' + tag, lot = I.LOT_BY_ID[lotId];
+  const n = 3 + Math.floor(rnd(seed, 'n') * 3), keys = Object.keys(PERSONAS), out = [];
+  for(let i = 0; i < n; i++){
+    const pk = keys[Math.floor(rnd(seed, 'p' + i) * keys.length) % keys.length], P = PERSONAS[pk];
+    const budget = Math.round(lot.value * (0.7 + rnd(seed, 'b' + i) * 2.6));
+    out.push({ id:'n' + i, name:NPC_NAMES[Math.floor(rnd(seed, 'nm' + i) * NPC_NAMES.length) % NPC_NAMES.length],
+      persona:pk, pname:P.name, aggr:P.aggr, brave:P.brave, budget:budget, mood:Math.round((0.6 + rnd(seed, 'm' + i) * 0.5) * 100) / 100 });
+  }
+  return out;
+}
+function bidderMax(b, value){ return Math.min(b.budget, Math.round(value * (0.72 + 0.5 * b.aggr + (b.mood - 1) * 0.25))); }
+function npcStep(s){
+  const a = ensure(s), ses = a.session; if(!ses) return null;
+  if(ses.round >= ses.maxRound) return null;
+  const will = ses.bidders.filter(function(b){ return bidderMax(b, ses.value) >= ses.price + ses.step; });
+  if(!will.length) return null;
+  will.sort(function(x, y){ return bidderMax(y, ses.value) - bidderMax(x, ses.value); });
+  const b = will[0], cap = bidderMax(b, ses.value);
+  const next = Math.min(cap, Math.max(ses.price + ses.step, Math.round(ses.price * 1.06)));
+  if(next <= ses.price) return null;
+  ses.price = next; ses.leader = b.id; ses.round += 1;
+  return b;
+}
+function npcName(ses, id){ const b = ses.bidders.filter(function(x){ return x.id === id; })[0]; return b ? b.name : ''; }
+function openLot(lotId){
+  const s = stateNow(); if(!s) return { ok:false, msg:'尚未入世' };
+  const a = ensure(s), lot = I.LOT_BY_ID[lotId];
+  if(!lot) return { ok:false, msg:'拍场并无此物' };
+  if(a.session) return { ok:false, msg:'前一槌尚未落定' };
+  if(lot.grade >= 6){
+    if(a.invite < 1) return { ok:false, msg:'重宝需「贵宾请柬」方可入场（请柬不足）' };
+    a.invite -= 1;
+  }
+  a.seq += 1;
+  const bidders = makeBidders(s, lotId, nowMonth(s) + '|' + a.seq);
+  const start = Math.max(10, Math.round(lot.value * 0.25));
+  a.session = { lotId:lotId, value:lot.value, grade:lot.grade, name:lot.name, price:start, leader:'', round:0, maxRound:8,
+    bidders:bidders, step:Math.max(5, Math.round(lot.value * 0.03)) };
+  const first = npcStep(s);
+  let msg = '「' + lot.name + '」起拍 ' + start + ' 石';
+  if(first) msg += '，' + first.name + '（' + first.pname + '）先声夺人，出价 ' + a.session.price;
+  return { ok:true, msg:msg };
+}
+function winOpen(s, a, ses){
+  if(num(s.stones, 0) < ses.price) return { ok:false, msg:'灵石不足（需 ' + ses.price + '）' };
+  addStones(s, -ses.price);
+  ownLot(s, a, ses.lotId, ses.price);
+  a.session = null;
+  return { ok:true, win:true, msg:'落槌！你以 ' + ses.price + ' 石拍得「' + ses.name + '」' };
+}
+function bidOpen(amount){
+  const s = stateNow(); if(!s) return { ok:false, msg:'尚未入世' };
+  const a = ensure(s), ses = a.session;
+  if(!ses) return { ok:false, msg:'没有正在进行的拍品' };
+  amount = Number(amount);
+  if(!Number.isFinite(amount) || Math.floor(amount) !== amount) return { ok:false, msg:'出价须为整数' };
+  if(amount <= 0) return { ok:false, msg:'出价须为正数' };
+  if(ses.leader === 'you') return { ok:false, msg:'你已领先，无需再加价' };
+  if(amount < ses.price + ses.step) return { ok:false, msg:'至少需出 ' + (ses.price + ses.step) + ' 石' };
+  if(num(s.stones, 0) < amount) return { ok:false, msg:'灵石不足（需 ' + amount + '）' };
+  ses.price = amount; ses.leader = 'you'; ses.round += 1;
+  let out = null;
+  while(ses.round < ses.maxRound){ const b = npcStep(s); if(!b) break; out = b; }
+  if(out) return { ok:true, lead:false, msg:'你出 ' + amount + ' 石，' + out.name + '（' + out.pname + '）加到 ' + ses.price + ' 石' };
+  return winOpen(s, a, ses);
+}
+function passOpen(){
+  const s = stateNow(); if(!s) return { ok:false, msg:'尚未入世' };
+  const a = ensure(s);
+  if(!a.session) return { ok:false, msg:'没有正在进行的拍品' };
+  const nm = npcName(a.session, a.session.leader) || '他人';
+  const price = a.session.price;
+  a.session = null;
+  return { ok:true, msg:'你按兵不动，此槌由 ' + nm + ' 以 ' + price + ' 石取得' };
+}
+
+/* ══════════ 暗标 ══════════ */
+function sealBid(lotId, amount){
+  const s = stateNow(); if(!s) return { ok:false, msg:'尚未入世' };
+  const a = ensure(s), lot = I.LOT_BY_ID[lotId];
+  if(!lot) return { ok:false, msg:'并无此物' };
+  amount = Number(amount);
+  if(!Number.isFinite(amount) || Math.floor(amount) !== amount || amount <= 0) return { ok:false, msg:'暗标须为整数' };
+  if(num(s.stones, 0) < amount) return { ok:false, msg:'灵石不足（需 ' + amount + '）' };
+  if(amount < Math.round(lot.value * 0.12)) return { ok:false, msg:'出价太低，不配入匣' };
+  const seed = seedOf(s) + '|seal|' + lotId + '|' + nowMonth(s) + '|' + a.seq;
+  const bidders = makeBidders(s, lotId, 'seal|' + nowMonth(s) + '|' + a.seq);
+  let top = null, topBid = 0;
+  bidders.forEach(function(b, i){
+    const cap = Math.min(b.budget, Math.round(lot.value * (0.55 + 0.45 * b.aggr) * (0.62 + 0.75 * rnd(seed, 'sb' + i))));
+    if(cap > topBid){ topBid = cap; top = b; }
+  });
+  a.seq += 1; a.stats.appraise += 1;
+  trainAppraise(s, 4 + (lot.grade || 1) * 3);
+  if(amount > topBid){
+    addStones(s, -amount);
+    ownLot(s, a, lotId, amount);
+    return { ok:true, win:true, msg:'暗标开匣——你以 ' + amount + ' 石力压群雄，得「' + lot.name + '」' };
+  }
+  return { ok:true, win:false, msg:'暗标开匣——' + (top ? top.name : '他人') + ' 以 ' + topBid + ' 石胜出，你的 ' + amount + ' 石原封奉还' };
+}
+
+/* ══════════ 珍藏 · 持有拍品 ══════════ */
+function ownLot(s, a, lotId, price){
+  const lot = I.LOT_BY_ID[lotId]; if(!lot) return null;
+  a.seq += 1;
+  const item = { uid:'o' + a.seq, lotId:lotId, name:lot.name, kind:lot.kind, grade:lot.grade, value:lot.value, price:Math.round(num(price, 0)), at:nowMonth(s) };
+  a.owned.push(item);
+  a.rep = Math.min(9999, num(a.rep, 0) + (lot.grade || 1));
+  a.stats.bought += 1;
+  trainAppraise(s, 4 + (lot.grade || 1) * 3);
+  a.log.unshift({ at:nowMonth(s), text:'拍得「' + lot.name + '」，价 ' + item.price + ' 石' });
+  if(a.log.length > 40) a.log.length = 40;
+  return item;
+}
+function ownedLots(s){ const a = ensure(s); return a ? a.owned.slice() : []; }
+function appraiseOwned(uid){
+  const s = stateNow(); if(!s) return { ok:false, msg:'尚未入世' };
+  const a = ensure(s), it = a.owned.filter(function(x){ return x.uid === uid; })[0];
+  if(!it) return { ok:false, msg:'珍藏中并无此物' };
+  const e = estimate(s, { id:it.lotId, value:it.value });
+  a.stats.appraise += 1; trainAppraise(s, 5 + (it.grade || 1) * 2);
+  return { ok:true, est:e.est, lo:e.lo, hi:e.hi, conf:e.conf, msg:'细辨「' + it.name + '」：估 ' + e.est + ' 石（' + e.lo + '～' + e.hi + '）' };
+}
+function dropOwned(a, uid){ const i = a.owned.findIndex(function(x){ return x.uid === uid; }); if(i >= 0) a.owned.splice(i, 1); return i >= 0; }
+
+/* ══════════ 赌石 · 残器修复 · 古卷解读 ══════════ */
+function cutStone(uid){
+  const s = stateNow(); if(!s) return { ok:false, msg:'尚未入世' };
+  const a = ensure(s), it = a.owned.filter(function(x){ return x.uid === uid; })[0];
+  if(!it) return { ok:false, msg:'珍藏中并无此物' };
+  if(it.kind !== 'stone') return { ok:false, msg:'此物并非赌石毛料' };
+  const seed = seedOf(s) + '|cut|' + uid + '|' + a.seq;
+  const acc = accuracy(s), r = rnd(seed, 'r');
+  const mult = clamp(0.06 + r * r * 3.6 + acc * 0.9, 0.02, 6.5);
+  const worth = Math.max(1, Math.round(it.value * mult));
+  dropOwned(a, uid);
+  a.stats.gamble += 1; a.stats.appraise += 1;
+  trainAppraise(s, 8 + (it.grade || 1) * 4);
+  addStones(s, worth);
+  log(a, '赌石「' + it.name + '」切开，值 ' + worth + ' 石（成本 ' + it.price + '）');
+  const net = worth - it.price;
+  return { ok:true, worth:worth, net:net, msg:(net >= 0 ? '一刀大涨！' : '一刀切垮……') + '「' + it.name + '」剖出灵材，估 ' + worth + ' 石（' + (net >= 0 ? '盈 ' : '亏 ') + Math.abs(net) + '）' };
+}
+function restoreRelic(uid){
+  const s = stateNow(); if(!s) return { ok:false, msg:'尚未入世' };
+  const a = ensure(s), it = a.owned.filter(function(x){ return x.uid === uid; })[0];
+  if(!it) return { ok:false, msg:'珍藏中并无此物' };
+  if(it.kind !== 'relic') return { ok:false, msg:'此物并非残破神器' };
+  const cost = Math.round(it.value * 0.25);
+  if(num(s.stones, 0) < cost) return { ok:false, msg:'灵石不足（需 ' + cost + '）' };
+  addStones(s, -cost);
+  const seed = seedOf(s) + '|relic|' + uid + '|' + a.seq;
+  const chance = clamp(0.3 + accuracy(s) * 0.5 + forgeLv(s) * 0.05, 0.2, 0.95);
+  dropOwned(a, uid);
+  a.stats.relic += 1; trainAppraise(s, 10 + (it.grade || 1) * 4); trainForge(s, 10 + (it.grade || 1) * 4);
+  if(rnd(seed, 'ok') > chance){
+    log(a, '残器「' + it.name + '」修复失败，灵性尽失');
+    return { ok:false, msg:'「' + it.name + '」崩解于炉中，灵性尽散（耗 ' + cost + ' 石）' };
+  }
+  const C = craftApi();
+  const pool = I.SPECIAL_EQUIPS.filter(function(e){ return e.grade <= Math.min(9, 2 + (it.grade || 1)); });
+  const pick = (pool.length ? pool : I.SPECIAL_EQUIPS)[Math.floor(rnd(seed, 'eq') * (pool.length || I.SPECIAL_EQUIPS.length)) % (pool.length || I.SPECIAL_EQUIPS.length)];
+  let eq = null;
+  if(C && C.grantEquip) eq = C.grantEquip(s, pick.id, Math.round((0.95 + rnd(seed, 'q') * 0.25) * 100) / 100);
+  log(a, '残器「' + it.name + '」重光，得「' + pick.name + '」');
+  return { ok:true, equip:pick.id, msg:'残器重光！炉中挣出一件「' + pick.name + '」，已入炼器行囊' };
+}
+function readScroll(uid){
+  const s = stateNow(); if(!s) return { ok:false, msg:'尚未入世' };
+  const a = ensure(s), it = a.owned.filter(function(x){ return x.uid === uid; })[0];
+  if(!it) return { ok:false, msg:'珍藏中并无此物' };
+  if(it.kind !== 'scroll') return { ok:false, msg:'此物并非古卷' };
+  const seed = seedOf(s) + '|scroll|' + uid + '|' + a.seq;
+  const C = craftApi();
+  const pool = I.PILLS.filter(function(p){ return p.grade <= Math.min(7, 2 + (it.grade || 1)); });
+  const pick = pool[Math.floor(rnd(seed, 'p') * pool.length) % pool.length];
+  dropOwned(a, uid);
+  a.stats.scroll += 1; a.stats.appraise += 1;
+  let extra = '';
+  if(C && C.addFrag){ C.addFrag(s, pick.id, 1); extra = '，得「' + pick.name + '」丹方残页 ×1'; }
+  a.rep = Math.min(9999, num(a.rep, 0) + 2);
+  trainAppraise(s, 8 + (it.grade || 1) * 3);
+  log(a, '古卷「' + it.name + '」解读，' + extra.slice(1));
+  return { ok:true, pill:pick.id, msg:'古卷展开，字字珠玑' + extra };
+}
+
+/* ══════════ 委托寄售 ══════════ */
+function itemName(id){ if(I.PILL_BY_ID[id]) return I.PILL_BY_ID[id].name; if(I.MAT_BY_ID[id]) return I.MAT_BY_ID[id].name; if(I.GOOD_BY_ID[id]) return I.GOOD_BY_ID[id].name; return id; }
+function itemValue(id){
+  if(I.PILL_BY_ID[id]) return Math.max(1, Math.round(num(I.PILL_BY_ID[id].price, 10)));
+  if(I.MAT_BY_ID[id]) return Math.max(1, Math.round(num(I.MAT_BY_ID[id].price, 5)));
+  if(I.GOOD_BY_ID[id]) return Math.max(1, Math.round(num(I.GOOD_BY_ID[id].base, 5)));
+  return 10;
+}
+function consignItem(itemId, price){
+  const s = stateNow(); if(!s) return { ok:false, msg:'尚未入世' };
+  const a = ensure(s);
+  price = Math.round(num(price, 0));
+  if(!itemId || !bagOf(s, itemId)) return { ok:false, msg:'行囊中无此物' };
+  if(price <= 0) return { ok:false, msg:'标价须为正' };
+  if(a.consign.length >= 6) return { ok:false, msg:'寄售之物过多（上限 6 件）' };
+  if(!bagTake(s, itemId, 1)) return { ok:false, msg:'行囊中无此物' };
+  a.seq += 1;
+  const c = { id:a.seq, kind:'item', itemId:itemId, name:itemName(itemId), value:itemValue(itemId), price:price, at:nowMonth(s), months:3 };
+  a.consign.push(c);
+  return { ok:true, msg:'「' + c.name + '」已上寄售架，标价 ' + price + ' 石，3 月为期' };
+}
+function consignLot(uid, price){
+  const s = stateNow(); if(!s) return { ok:false, msg:'尚未入世' };
+  const a = ensure(s), it = a.owned.filter(function(x){ return x.uid === uid; })[0];
+  if(!it) return { ok:false, msg:'珍藏中并无此物' };
+  price = Math.round(num(price, 0));
+  if(price <= 0) return { ok:false, msg:'底价须为正' };
+  if(a.consign.length >= 6) return { ok:false, msg:'委托之物过多（上限 6 件）' };
+  dropOwned(a, uid);
+  a.seq += 1;
+  const c = { id:a.seq, kind:'lot', lot:it, name:it.name, value:it.value, price:price, at:nowMonth(s), months:3 };
+  a.consign.push(c);
+  return { ok:true, msg:'「' + it.name + '」已委托寄售，底价 ' + price + ' 石' };
+}
+function cancelConsign(id){
+  const s = stateNow(); if(!s) return { ok:false, msg:'尚未入世' };
+  const a = ensure(s), i = a.consign.findIndex(function(c){ return String(c.id) === String(id); });
+  if(i < 0) return { ok:false, msg:'并无此寄售' };
+  const c = a.consign[i];
+  if(c.kind === 'lot' && c.lot) a.owned.push(c.lot); else if(c.itemId) bagAdd(s, c.itemId, 1);
+  a.consign.splice(i, 1);
+  return { ok:true, msg:'已取回「' + c.name + '」' };
+}
+
+/* ══════════ 以物换物 ══════════ */
+function barter(uid, itemId, qty){
+  const s = stateNow(); if(!s) return { ok:false, msg:'尚未入世' };
+  const a = ensure(s), it = a.owned.filter(function(x){ return x.uid === uid; })[0];
+  if(!it) return { ok:false, msg:'珍藏中并无此物' };
+  qty = Math.round(num(qty, 1));
+  if(qty <= 0 || Math.floor(qty) !== qty) return { ok:false, msg:'数量须为正整数' };
+  if(bagOf(s, itemId) < qty) return { ok:false, msg:'行囊中数量不足' };
+  const offer = itemValue(itemId) * qty;
+  if(offer < it.value * 0.8) return { ok:false, msg:'对方摇头：这些只值 ' + offer + ' 石，换不得此物' };
+  bagTake(s, itemId, qty);
+  dropOwned(a, uid);
+  bagAdd(s, it.lotId, 0);
+  a.stats.sold += 1;
+  log(a, '以物换物：「' + itemName(itemId) + '」×' + qty + ' 换得「' + it.name + '」');
+  return { ok:true, msg:'以「' + itemName(itemId) + '」×' + qty + ' 换得「' + it.name + '」' };
+}
+
+/* ══════════ 邀请函 · 地下黑市 ══════════ */
+function buyInvite(){
+  const s = stateNow(); if(!s) return { ok:false, msg:'尚未入世' };
+  const a = ensure(s), cost = 1800 + Math.max(0, num(a.invite, 0)) * 600;
+  if(num(s.stones, 0) < cost) return { ok:false, msg:'灵石不足（需 ' + cost + '）' };
+  addStones(s, -cost); a.invite = num(a.invite, 0) + 1;
+  return { ok:true, msg:'购得「贵宾请柬」×1（花 ' + cost + ' 石）' };
+}
+function refreshBlack(s, m){
+  const a = ensure(s), seed = seedOf(s) + '|black|' + m, out = [];
+  for(let i = 0; i < 6; i++){
+    const l = I.LOTS[Math.floor(rnd(seed, 'l' + i) * I.LOTS.length) % I.LOTS.length];
+    const price = Math.max(20, Math.round(l.value * (0.18 + rnd(seed, 'p' + i) * 0.5)));
+    const risk = Math.round((0.14 + rnd(seed, 'r' + i) * 0.4) * 100) / 100;
+    out.push({ i:i, lotId:l.id, name:l.name, kind:l.kind, grade:l.grade, price:price, value:l.value, risk:risk });
+  }
+  a.black = out; a.blackAt = m;
+}
+function blackOffers(s){
+  const a = ensure(s); if(!a) return [];
+  if(a.blackAt !== nowMonth(s)) refreshBlack(s, nowMonth(s));
+  return a.black;
+}
+function buyBlack(idx){
+  const s = stateNow(); if(!s) return { ok:false, msg:'尚未入世' };
+  const a = ensure(s), o = a.black[num(idx, -1) | 0];
+  if(!o) return { ok:false, msg:'黑市并无此货' };
+  if(num(s.stones, 0) < o.price) return { ok:false, msg:'灵石不足（需 ' + o.price + '）' };
+  addStones(s, -o.price);
+  a.seq += 1;
+  const risk = clamp(o.risk - accuracy(s) * 0.3, 0.03, 0.92);
+  a.black[num(idx, 0) | 0] = null;
+  const seed = seedOf(s) + '|blk|' + a.seq + '|' + nowMonth(s);
+  a.stats.gamble += 1;
+  if(rnd(seed, 'ok') < risk){
+    log(a, '黑市「' + o.name + '」开箱尽是赝品');
+    return { ok:false, msg:'黑市货一开箱——竟是赝品！' + o.price + ' 石打了水漂' };
+  }
+  const it = ownLot(s, a, o.lotId, o.price);
+  return { ok:true, msg:'黑市捡漏！得「' + o.name + '」' + (it ? '' : '') };
+}
+
+/* ══════════ 玩家自办拍卖行 ══════════ */
+function hostAuction(){
+  const s = stateNow(); if(!s) return { ok:false, msg:'尚未入世' };
+  const a = ensure(s);
+  if(a.host) return { ok:false, msg:'你已有一家拍行在营' };
+  if(num(a.rep, 0) < 30) return { ok:false, msg:'声望不足（需 30，今 ' + Math.round(num(a.rep, 0)) + '）' };
+  const cost = 3000 + Math.round(num(a.rep, 0) * 20);
+  if(num(s.stones, 0) < cost) return { ok:false, msg:'灵石不足（需 ' + cost + '）' };
+  addStones(s, -cost);
+  a.host = { at:nowMonth(s), months:3, earned:0, sold:0, done:false };
+  return { ok:true, msg:'「听风拍行」开张！三月为期，坐收佣金' };
+}
+function hostInfo(s){ const a = ensure(s); return a ? a.host : null; }
+function hostCollect(){
+  const s = stateNow(); if(!s) return { ok:false, msg:'尚未入世' };
+  const a = ensure(s);
+  if(!a.host) return { ok:false, msg:'并无拍行' };
+  const earn = Math.round(num(a.host.earned, 0));
+  if(earn <= 0) return { ok:false, msg:'尚未有佣金入账' };
+  addStones(s, earn);
+  a.stats.profit += earn; a.stats.hosted += 1;
+  a.host = null;
+  log(a, '拍行结账，佣金 ' + earn + ' 石入账');
+  return { ok:true, msg:'拍行结账，佣金 ' + earn + ' 石入账' };
+}
+
+/* ══════════ 月度推进 ══════════ */
+function tick(s, now){
+  s = stateNow(s); if(!s) return 0;
+  const a = ensure(s);
+  now = Math.max(1, Math.round(num(now, nowMonth(s))));
+  if(a.lastTick >= now) return 0;
+  let changed = 0;
+  const from = a.lastTick ? a.lastTick + 1 : now;
+  for(let m = Math.max(from, now - 18); m <= now; m++){
+    a.lastTick = m;
+    if(a.boardAt !== m){ refreshBoard(s, m); changed++; }
+    if(a.blackAt !== m){ refreshBlack(s, m); changed++; }
+    /* 寄售成交 */
+    for(let i = a.consign.length - 1; i >= 0; i--){
+      const c = a.consign[i];
+      const ratio = c.price / Math.max(1, c.value);
+      const p = clamp(1.25 - ratio * 0.95, 0.04, 0.92);
+      if(m >= c.at + 1 && rnd(seedOf(s) + '|cs|' + c.id + '|' + m, 's') < p){
+        const fee = c.kind === 'lot' ? 0.08 : 0.1;
+        const net = Math.round(c.price * (1 - fee));
+        addStones(s, net); a.stats.profit += net; a.stats.sold += 1;
+        a.log.unshift({ at:m, text:'寄售「' + c.name + '」成交，得 ' + net + ' 石（佣金 ' + Math.round(fee * 100) + '%）' });
+        if(a.log.length > 40) a.log.length = 40;
+        a.consign.splice(i, 1); changed++; continue;
+      }
+      if(m >= c.at + c.months){
+        if(c.kind === 'lot' && c.lot) a.owned.push(c.lot); else if(c.itemId) bagAdd(s, c.itemId, 1);
+        a.log.unshift({ at:m, text:'「' + c.name + '」流拍，原物退回' });
+        if(a.log.length > 40) a.log.length = 40;
+        a.consign.splice(i, 1); changed++;
+      }
+    }
+    /* 拍行经营 */
+    if(a.host && !a.host.done){
+      const deals = 1 + Math.floor(rnd(seedOf(s) + '|host|' + m, 'n') * 3);
+      for(let k = 0; k < deals; k++){
+        const gross = Math.round(800 * (1 + num(a.rep, 0) / 200) * (0.5 + rnd(seedOf(s) + '|host|' + m + '|' + k, 'g') * 1.6));
+        const fee = Math.round(gross * 0.1);
+        a.host.earned = Math.round(num(a.host.earned, 0) + fee);
+        a.host.sold = Math.round(num(a.host.sold, 0) + 1);
+      }
+      if(m >= a.host.at + a.host.months){ a.host.done = true; changed++; }
+    }
+    /* 声望自然衰减（久不入拍场则人望渐淡） */
+    if(m % 6 === 0 && num(a.rep, 0) > 0) a.rep = Math.max(0, num(a.rep, 0) - 1);
+  }
+  return changed;
+}
+function visible(s){
+  s = s || (typeof state !== 'undefined' ? state : null);
+  if(!s || !s.created) return false;
+  const a = s.v10Auction;
+  if(a && (num(a.rep, 0) > 0 || (a.owned && a.owned.length) || (a.consign && a.consign.length) || a.host)) return true;
+  return num(s.stones, 0) >= 3000;
+}
+
+/* ══════════ 界面 ══════════ */
+const UI = { tab:'board' };
+function tabName(t){ return t === 'board' ? '拍场' : t === 'seal' ? '暗标' : t === 'consign' ? '寄售' : t === 'black' ? '黑市' : t === 'mine' ? '珍藏' : '拍行'; }
+function panelHtml(s){
+  s = s || (typeof state !== 'undefined' ? state : null);
+  if(!s || !s.created) return '';
+  const a = ensure(s);
+  const tabs = ['board', 'seal', 'consign', 'black', 'mine', 'host'];
+  const chips = tabs.map(function(t){ return '<button type="button" class="v8-chip' + (UI.tab === t ? ' on' : '') + '" data-v10a="tab" data-tab="' + t + '">' + tabName(t) + '</button>'; }).join('');
+  let body = '';
+  if(UI.tab === 'board'){
+    if(a.session){
+      const ses = a.session;
+      body = '<div class="v8-card"><div class="v8-card-head"><b>' + esc(ses.name) + '</b><span>第 ' + ses.round + '/' + ses.maxRound + ' 轮</span></div>' +
+        '<div class="v8-row"><b>现价 ' + ses.price + ' 石</b><span>' + (ses.leader === 'you' ? '你领先' : (npcName(ses, ses.leader) || '无人') + ' 领先') + ' · 加价幅度 ' + ses.step + '</span></div>' +
+        '<div class="v8-note">' + ses.bidders.map(function(b){ return esc(b.name) + '（' + esc(b.pname) + '，' + esc(PERSONAS[b.persona].desc) + '）'; }).join(' · ') + '</div>' +
+        '<div class="v8-actions"><button type="button" class="v8-btn primary" data-v10a="bid">出价 ' + (ses.price + ses.step) + '</button>' +
+        '<button type="button" class="v8-btn" data-v10a="pass">放弃</button></div></div>';
+    } else {
+      const list = boardLots(s).map(function(l){
+        const e = estimate(s, l);
+        return '<div class="v8-row"><b>' + esc(l.name) + ' <small>' + kindOf(l) + '·' + l.grade + '阶</small></b><span>估价约 ' + e.est + ' 石 ' +
+          '<button type="button" class="v8-inline-btn" data-v10a="appraise" data-lot="' + l.id + '">鉴定</button>' +
+          '<button type="button" class="v8-inline-btn" data-v10a="open" data-lot="' + l.id + '">开槌</button></span></div>';
+      }).join('');
+      body = '<div class="v8-card"><div class="v8-card-head"><b>本月拍场</b><span>声望 ' + Math.round(a.rep) + ' · 请柬 ' + a.invite + '</span></div>' + list + '</div>';
+    }
+    body += '<div class="v8-card"><div class="v8-card-head"><b>近事</b><span>' + esc(a.log[0] ? a.log[0].text : '尚无记事') + '</span></div><div class="v8-note">' + a.log.slice(0, 6).map(function(x){ return esc(x.text); }).join('<br>') + '</div></div>';
+  } else if(UI.tab === 'seal'){
+    const list = boardLots(s).map(function(l){
+      const e = estimate(s, l);
+      return '<div class="v8-card"><div class="v8-card-head"><b>' + esc(l.name) + '</b><span>' + kindOf(l) + '·' + l.grade + '阶 · 估价 ' + e.est + '</span></div>' +
+        '<div class="v8-actions">' +
+        [0.6, 0.85, 1.1].map(function(k){ return '<button type="button" class="v8-btn" data-v10a="seal" data-lot="' + l.id + '" data-amt="' + Math.round(e.est * k) + '">暗标 ' + Math.round(e.est * k) + '</button>'; }).join('') +
+        '</div></div>';
+    }).join('');
+    body = '<div class="v8-card"><div class="v8-card-head"><b>暗标 · 一匣定输赢</b><span>估得准，才敢下重注</span></div></div>' + list;
+  } else if(UI.tab === 'consign'){
+    const list = a.consign.map(function(c){
+      return '<div class="v8-row"><b>' + esc(c.name) + '</b><span>标价 ' + c.price + ' 石（估 ' + c.value + '）· ' + Math.max(0, c.at + c.months - nowMonth(s)) + ' 月后流拍' +
+        ' <button type="button" class="v8-inline-btn" data-v10a="cancel" data-id="' + c.id + '">取回</button></span></div>';
+    }).join('');
+    const bagKeys = Object.keys(s.bag || {}).filter(function(k){ return num(s.bag[k], 0) > 0 && itemValue(k) > 0; }).slice(0, 10);
+    const bagList = bagKeys.map(function(k){
+      const p = Math.max(1, Math.round(itemValue(k) * 1.15));
+      return '<button type="button" class="v8-chip" data-v10a="consignitem" data-id="' + k + '" data-price="' + p + '">' + esc(itemName(k)) + '×' + s.bag[k] + '（标 ' + p + '）</button>';
+    }).join('');
+    body = '<div class="v8-card"><div class="v8-card-head"><b>寄售中 ' + a.consign.length + '/6</b><span>三月为期，佣金一成</span></div>' + (list || '<div class="v8-empty">寄售架上空空。</div>') + '</div>' +
+      '<div class="v8-card"><div class="v8-card-head"><b>上架行囊之物</b><span>按估价上浮一成半标价</span></div><div class="v8-chips">' + (bagList || '<div class="v8-empty">行囊空空。</div>') + '</div></div>';
+  } else if(UI.tab === 'black'){
+    const list = (a.black || []).map(function(o, i){
+      if(!o) return '';
+      return '<div class="v8-row"><b>' + esc(o.name) + '</b><span>' + kindOf({ kind:o.kind }) + ' · 风险 ' + Math.round(o.risk * 100) + '% ' +
+        '<button type="button" class="v8-inline-btn" data-v10a="buyblack" data-i="' + i + '">' + o.price + ' 石</button></span></div>';
+    }).join('');
+    body = '<div class="v8-card"><div class="v8-card-head"><b>地下黑市</b><span>不问来路，买定离手</span></div>' + (list || '<div class="v8-empty">今夜黑市无人。</div>') + '</div>' +
+      '<div class="v8-note">鉴宝越精，越能看出赝品破绽（现风险校验 +' + Math.round(accuracy(s) * 30) + '%）。</div>';
+  } else if(UI.tab === 'mine'){
+    const list = a.owned.map(function(it){
+      let extra = '';
+      if(it.kind === 'stone') extra = '<button type="button" class="v8-inline-btn" data-v10a="cut" data-uid="' + it.uid + '">切石</button>';
+      else if(it.kind === 'relic') extra = '<button type="button" class="v8-inline-btn" data-v10a="relic" data-uid="' + it.uid + '">修复(耗' + Math.round(it.value * 0.25) + ')</button>';
+      else if(it.kind === 'scroll') extra = '<button type="button" class="v8-inline-btn" data-v10a="scroll" data-uid="' + it.uid + '">解读</button>';
+      else if(it.kind === 'antique') extra = '<button type="button" class="v8-inline-btn" data-v10a="appown" data-uid="' + it.uid + '">鉴定</button>';
+      return '<div class="v8-row"><b>' + esc(it.name) + ' <small>' + kindOf(it) + '·' + it.grade + '阶</small></b><span>' + extra +
+        '<button type="button" class="v8-inline-btn" data-v10a="consignlot" data-uid="' + it.uid + '" data-price="' + Math.round(it.value * 1.1) + '">寄售</button></span></div>';
+    }).join('');
+    body = '<div class="v8-card"><div class="v8-card-head"><b>珍藏 ' + a.owned.length + ' 件</b><span>目力 ' + Math.round(accuracy(s) * 100) + '% · 鉴宝 ' + appraiseLv(s) + ' 阶</span></div>' + (list || '<div class="v8-empty">珍藏空空，去拍场捡个漏。</div>') + '</div>';
+  } else {
+    const h = a.host;
+    body = '<div class="v8-card"><div class="v8-card-head"><b>听风拍行</b><span>' + (h ? (h.done ? '本期已结' : '经营中') : '未开张') + '</span></div>' +
+      (h ? '<div class="v8-note">本期已办 ' + h.sold + ' 场，佣金 ' + Math.round(h.earned) + ' 石待取。</div><div class="v8-actions">' +
+        '<button type="button" class="v8-btn primary" data-v10a="collecthost">结账取佣</button></div>' :
+        '<div class="v8-note">声望 30 以上方可开张；开张费 3000 + 声望×20 石，三月一期，坐收一成佣金。</div><div class="v8-actions">' +
+        '<button type="button" class="v8-btn primary" data-v10a="host">开张拍行</button></div>') + '</div>' +
+      '<div class="v8-card"><div class="v8-card-head"><b>贵宾请柬</b><span>现有 ' + a.invite + ' 张</span></div>' +
+      '<div class="v8-note">六阶以上重宝须持请柬入场。请柬价 1800 + 现有×600 石。</div><div class="v8-actions">' +
+      '<button type="button" class="v8-btn" data-v10a="invite">购入请柬</button></div></div>';
+  }
+  return '<section id="v10AuctionPanel" class="v8-panel" data-v10panel="auction10">' +
+    '<div class="v8-card"><div class="v8-card-head"><b>诸天拍卖 · 鉴宝</b><span>灵石 ' + Math.round(num(s.stones, 0)) + ' · 声望 ' + Math.round(a.rep) + '</span></div>' +
+    '<div class="v8-chips">' + chips + '</div></div>' + body + '</section>';
+}
+function refreshAuction(s){
+  const body = document.querySelector('#modalRoot .modal-body[data-v10panel="auction10"]');
+  if(!body) return;
+  const top = body.scrollTop;
+  body.innerHTML = panelHtml(s);
+  body.scrollTop = top;
+}
+function openPanel(){
+  const s = stateNow();
+  if(!s || !s.created) return false;
+  ensure(s);
+  if(window.openModal) window.openModal('<div class="modal-head"><h2>诸天拍卖 · 鉴宝重制</h2><button class="icon-btn" data-close="1" aria-label="关闭">✕</button></div><div class="modal-body v8-modal-body" data-v10panel="auction10">' + panelHtml(s) + '</div><div class="modal-foot"><button class="btn primary block" data-close="1">收起拍场</button></div>', false);
+  return true;
+}
+function handleClick(ev){
+  const el = ev.target && ev.target.closest ? ev.target.closest('[data-v10a]') : null;
+  if(!el || el.disabled) return;
+  ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation();
+  const s = stateNow();
+  if(!s) return;
+  const act = el.getAttribute('data-v10a');
+  let res = null;
+  if(act === 'tab'){ UI.tab = el.getAttribute('data-tab') || 'board'; res = { ok:true }; }
+  else if(act === 'appraise') res = appraiseLot(el.getAttribute('data-lot') || '');
+  else if(act === 'open') res = openLot(el.getAttribute('data-lot') || '');
+  else if(act === 'bid'){
+    const a = ensure(s);
+    res = a.session ? bidOpen(a.session.price + a.session.step) : { ok:false, msg:'没有正在进行的拍品' };
+  }
+  else if(act === 'pass') res = passOpen();
+  else if(act === 'seal') res = sealBid(el.getAttribute('data-lot') || '', num(el.getAttribute('data-amt'), 0));
+  else if(act === 'consignitem') res = consignItem(el.getAttribute('data-id') || '', num(el.getAttribute('data-price'), 0));
+  else if(act === 'consignlot') res = consignLot(el.getAttribute('data-uid') || '', num(el.getAttribute('data-price'), 0));
+  else if(act === 'cancel') res = cancelConsign(el.getAttribute('data-id') || '');
+  else if(act === 'buyblack') res = buyBlack(num(el.getAttribute('data-i'), -1));
+  else if(act === 'cut') res = cutStone(el.getAttribute('data-uid') || '');
+  else if(act === 'relic') res = restoreRelic(el.getAttribute('data-uid') || '');
+  else if(act === 'scroll') res = readScroll(el.getAttribute('data-uid') || '');
+  else if(act === 'appown') res = appraiseOwned(el.getAttribute('data-uid') || '');
+  else if(act === 'host') res = hostAuction();
+  else if(act === 'collecthost') res = hostCollect();
+  else if(act === 'invite') res = buyInvite();
+  if(res && res.msg && typeof window.toast === 'function'){ try { window.toast(res.msg); } catch(_){} }
+  try { if(window.saveState) saveState(); } catch(_){}
+  refreshAuction(s);
+  try { if(window.__v6AfterAction) window.__v6AfterAction(); } catch(_){}
+}
+
+function wireUpV10(name, after){
+  try {
+    var W = window.V9Wire;
+    if(W && W.modules && W.modules.indexOf && W.modules.indexOf(name) < 0) W.modules.push(name);
+  } catch(_){}
+  if(after){ try { after(); } catch(_){} }
+}
+function wireRetryV10(name, after){
+  wireUpV10(name, after);
+  var later = function(){ wireUpV10(name, after); };
+  try { if(window.addEventListener) window.addEventListener('load', later); } catch(_){}
+  try { if(typeof setTimeout === 'function'){ setTimeout(later, 0); setTimeout(later, 1200); } } catch(_){}
+}
+function boot(){ document.addEventListener('click', handleClick, true); wireRetryV10('V10Auction'); }
+if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+else boot();
+
+window.V10Auction = {
+  version:'10.0.0',
+  ensure, tick, visible, panelHtml, openPanel,
+  accuracy, boardLots, appraiseLot, openLot, bidOpen, passOpen,
+  sealBid, consignItem, consignLot, cancelConsign, barter,
+  buyInvite, blackOffers, buyBlack, cutStone, restoreRelic, readScroll,
+  appraiseOwned, ownedLots, hostAuction, hostCollect, hostInfo,
+  PERSONAS, KIND_NAME
+};
+})();

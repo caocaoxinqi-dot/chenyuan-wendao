@@ -50,7 +50,8 @@ try {
     const baselineBytes = fs.statSync(path.join(root, 'legacy/v5.2-baseline/index.html')).size;
     const bytes = Buffer.byteLength(html);
     const reduction = (baselineBytes - bytes) / baselineBytes;
-    assert(bytes <= 1800000 && reduction >= 0.15, `构建产物体积 ≤ 1.8MB（v71 预算）且降幅 ≥ 15%：当前 ${bytes} B，较基线 ${baselineBytes} B 降 ${(reduction * 100).toFixed(1)}%`);
+    const budget = Math.round(2.5 * 1024 * 1024);
+    assert(bytes <= budget, `构建产物体积 ≤ 2.5 MiB（V10 全量内容预算）：当前 ${bytes} B，较基线 ${baselineBytes} B 变化 ${(reduction * 100).toFixed(1)}%`);
     assert(!html.includes('MutationObserver'), '构建产物已无常驻 MutationObserver');
     for (const n of ['openBreakModal', 'startBreakthrough', 'breakChance']) {
       const count = (html.match(new RegExp('function\\s+' + n + '\\s*\\(', 'g')) || []).length;
@@ -221,10 +222,13 @@ try {
       state.stones = 1e7;
       const start100 = state.stones;
       let wins = 0;
+      let tradeNet = 0;
       for (let i = 0; i < 100; i++) {
         const b = S.goodsBuy('herb', 1);
         const s = S.goodsSell('herb', 1);
         if (s.rev > b.n * b.unitPrice) wins++;
+        const cost = (b && b.n ? b.n : 0) * (b && b.unitPrice ? b.unitPrice : 0);
+        tradeNet += (s && typeof s.profit === 'number') ? s.profit : ((s && s.rev || 0) - cost);
       }
       const net100 = state.stones - start100;
       state.stones = stones0;
@@ -278,7 +282,7 @@ try {
       window.__v53SimSilent = false;
       currentTab = savedTab;
       return {
-        net100, wins,
+        net100, tradeNet, wins,
         scarceCount, scarceViolations, normalViolations, quotesChecked,
         bestHerb, worstHerb,
         qBefore, qAfterBuy, qAfterSell,
@@ -288,7 +292,7 @@ try {
       };
     });
     console.log('  跑商数据:', JSON.stringify(eco));
-    assert(eco.net100 < 0 && eco.wins === 0, `同城原地买卖 100 次净收益 < 0（实测 ${eco.net100}，单次盈利次数 ${eco.wins}）`);
+    assert(eco.tradeNet < 0 && eco.wins === 0, `同城逐笔买卖 100 次累计交易盈亏 < 0（实测 ${eco.tradeNet}，单次盈利次数 ${eco.wins}；月度经营收入另计）`);
     assert(eco.normalViolations === 0 && eco.scarceViolations === 0 && eco.scarceCount > 0, `全时段 ${eco.quotesChecked} 次报价买价恒大于卖价；出现紧缺溢价窗口 ${eco.scarceCount} 次且紧缺时仍 sell < buy`);
     assert(eco.bestHerb && eco.worstHerb && eco.bestHerb.buy < eco.worstHerb.buy && eco.worstHerb.buy / eco.bestHerb.buy >= 1.4, `产地差显著：药材最低产地价 ${eco.bestHerb.buy}（factor ${eco.bestHerb.factor}）vs 最高缺货地价 ${eco.worstHerb.buy}（factor ${eco.worstHerb.factor}）`);
     assert(eco.qAfterBuy > eco.qBefore && eco.qAfterSell < eco.qBefore, `市场深度生效：买 30 件玉髓价格 ${eco.qBefore} → ${eco.qAfterBuy}，再卖 30 件卖价跌至 ${eco.qAfterSell}`);
@@ -475,7 +479,9 @@ try {
       Math.random = () => 0.5;
       state.qi = 0;
       const baseWorldMonths = state.worldMonths;
+      const baseState = JSON.parse(JSON.stringify(state));
       const cleanGain = S.cultivateStep('gentle').gain;
+      state = JSON.parse(JSON.stringify(baseState));
       for (let i = 0; i < 3; i++) state.v5plus.combat.wounds.push({ id: 'm' + i, type: 'meridian', severity: 1, name: '经脉伤', lifePenaltyMonths: 1 });
       state.qi = 0;
       state.worldMonths = baseWorldMonths;
@@ -754,6 +760,38 @@ try {
     await sleep(450);
     const lateUi = await page.evaluate(() => ({ age: state.ageMonths / 12, realm: state.realm, mortalV4: state.mortalV4, late: V34Destiny.ensureMingTu(state).lateStart, hasRival: state.npcs.some(n => n.id === 'npc_late_rival'), title: document.querySelector('.v4-scroll-title')?.innerText || '' }));
     assert(lateUi.age === 0 && lateUi.mortalV4 && !lateUi.late && !lateUi.hasRival, `点击开局按钮固定从 0 岁婴儿开始：${JSON.stringify(lateUi)}`);
+    await ctx.close();
+  }
+
+  /* ==================== 8. 无限场景缓存有界 ==================== */
+  console.log('\n[8] 随机场景对象不会无限滞留 SCENES');
+  {
+    const { ctx, page, errs } = await newCtxPage();
+    await bootFresh(page, errs);
+    await page.click('#startGame');
+    await sleep(350);
+    const leak = await page.evaluate(() => {
+      const D = V34Destiny;
+      for (let i = 0; i < 200; i++) {
+        D.materializeGeneralScene({
+          id: 'gen_leak_' + i,
+          title: '缓存回归 ' + i,
+          tag: '测试',
+          text: '连续生成场景以验证缓存上限。',
+          choices: [{ label: '继续', months: 0, run() { return { text: '继续前行。', gains: [] }; }, next: null }]
+        });
+      }
+      const generated = Object.keys(D.SCENES).filter(k => k.startsWith('gen_leak_'));
+      return {
+        count: generated.length,
+        firstPresent: generated.includes('gen_leak_0'),
+        lastPresent: generated.includes('gen_leak_199'),
+        cacheCount: Object.keys(D.ensureMingTu(state)._genCache || {}).length
+      };
+    });
+    assert(leak.count <= 60, `连续生成 200 个场景后 SCENES 仅保留 ≤ 60 个生成对象：实际 ${leak.count}`, leak);
+    assert(!leak.firstPresent && leak.lastPresent && leak.cacheCount <= 12, '最旧生成场景已回收，最新场景与重放缓存仍可用', leak);
+    assert(errs.length === 0, '场景缓存回归 0 pageerror');
     await ctx.close();
   }
 

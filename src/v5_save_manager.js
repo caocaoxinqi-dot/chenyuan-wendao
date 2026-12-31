@@ -16,6 +16,9 @@ let testFailure = '';
 let baseSave = null;
 let queue = Promise.resolve();
 let backupQueue = Promise.resolve();
+let snapQueue = Promise.resolve();
+const snapPending = Object.create(null);
+const SNAP_KEEP = 12;
 
 function clone(value){
   try { return JSON.parse(JSON.stringify(value)); } catch(_){ return null; }
@@ -58,6 +61,17 @@ function idbPut(key, value){
       tx.oncomplete = function(){ resolve(true); };
       tx.onerror = function(){ reject(tx.error || new Error('IndexedDB write failed')); };
       tx.onabort = function(){ reject(tx.error || new Error('IndexedDB transaction aborted')); };
+    });
+  });
+}
+function idbDelete(key){
+  return openDb().then(function(db){
+    return new Promise(function(resolve, reject){
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).delete(key);
+      tx.oncomplete = function(){ resolve(true); };
+      tx.onerror = function(){ reject(tx.error || new Error('IndexedDB delete failed')); };
+      tx.onabort = function(){ reject(tx.error || new Error('IndexedDB delete aborted')); };
     });
   });
 }
@@ -248,10 +262,39 @@ function importText(text){
 }
 function snapshot(label){
   if(!state || !state.created) return Promise.resolve(null);
+  const safeLabel = String(label || 'node').replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || 'node';
+  if(snapPending[safeLabel]) return snapPending[safeLabel];
   const record = buildRecord(state);
-  record.id = 'snap-' + now() + '-' + String(label || 'node').replace(/[^a-z0-9_-]/gi, '').slice(0, 24);
+  record.id = 'snap-' + now() + '-' + safeLabel;
   record.label = String(label || '关键节点');
-  return persistIdb(record.id, record).then(function(){ return record; }).catch(function(){ return null; });
+  const pending = snapQueue.then(function(){
+    return persistIdb(record.id, record);
+  }).then(function(){
+    return pruneSnapshots(SNAP_KEEP);
+  }).then(function(){
+    return record;
+  }).catch(function(){
+    return null;
+  }).then(function(result){
+    delete snapPending[safeLabel];
+    return result;
+  });
+  snapPending[safeLabel] = pending;
+  snapQueue = pending.then(function(){}, function(){});
+  return pending;
+}
+function pruneSnapshots(keep){
+  return idbKeys().then(function(keys){
+    const snaps = keys.filter(function(k){ return String(k).indexOf('snap-') === 0; }).sort(function(a, b){
+      const ta = Number(String(a).split('-')[1]) || 0;
+      const tb = Number(String(b).split('-')[1]) || 0;
+      if(ta !== tb) return ta - tb;
+      return String(a) < String(b) ? -1 : (String(a) > String(b) ? 1 : 0);
+    });
+    const overflow = snaps.length - keep;
+    if(overflow <= 0) return true;
+    return Promise.all(snaps.slice(0, overflow).map(function(k){ return idbDelete(k); }));
+  }).catch(function(){ return false; });
 }
 function listBackups(){
   return idbKeys().then(function(keys){

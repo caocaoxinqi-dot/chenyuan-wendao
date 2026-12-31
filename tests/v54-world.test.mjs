@@ -53,9 +53,10 @@ try {
     const bytes = Buffer.byteLength(html);
     const baseBytes = fs.statSync(path.join(root, 'legacy/v5.2-baseline/index.html')).size;
     const red = (baseBytes - bytes) / baseBytes;
-  assert(verJs.includes("9.0.0") && swJs.includes("chenyuan-v90-9.0.0"), 'version.js 与 sw.js 缓存键同步升级到 9.0.0 / chenyuan-v90-9.0.0');
+    const budget = Math.round(2.5 * 1024 * 1024);
+  assert(verJs.includes("10.0.0") && swJs.includes("chenyuan-v100-10.0.0"), 'version.js 与 sw.js 缓存键同步升级到 10.0.0 / chenyuan-v100-10.0.0');
     assert(!html.includes('命途起点 · 序章') && !html.includes('初入红尘 · 命途指引'), 'index.html 不含「命途起点 · 序章」与「初入红尘 · 命途指引」文案');
-    assert(bytes <= 1800000 && red >= 0.15, `构建产物 ${bytes} B ≤ 1.8MB 且较基线瘦身 ${(red * 100).toFixed(2)}% ≥ 15%`);
+    assert(bytes <= budget, `V10 全量内容预算 ${bytes} B ≤ 2.5 MiB（较 5.2 基线 ${baseBytes} B 变化 ${(red * 100).toFixed(2)}%）`);
   }
 
   console.log('\n[1] 新开局去序章、删命途指引、固定 0 岁婴儿开局（含局内重开）');

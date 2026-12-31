@@ -29,7 +29,30 @@ export function cleanStyles(root, styleEntries){
   }
 
   function minCssFragment(s){
-    return s.replace(/\s+/g, ' ').replace(/\s*([{}:;>+~,])\s*/g, '$1').replace(/;}/g, '}').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')').trim();
+    return s.replace(/\s+/g, ' ').replace(/\s*([{}:;>~,])\s*/g, '$1').replace(/;}/g, '}').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')').trim();
+  }
+
+  function splitSelectorList(src){
+    const parts = [];
+    let start = 0, paren = 0, bracket = 0, quote = null;
+    for(let i = 0; i < src.length; i++){
+      const ch = src[i];
+      if(quote){
+        if(ch === quote && src[i - 1] !== '\\') quote = null;
+        continue;
+      }
+      if(ch === '"' || ch === "'"){ quote = ch; continue; }
+      if(ch === '(') paren++;
+      else if(ch === ')') paren = Math.max(0, paren - 1);
+      else if(ch === '[') bracket++;
+      else if(ch === ']') bracket = Math.max(0, bracket - 1);
+      else if(ch === ',' && paren === 0 && bracket === 0){
+        parts.push(src.slice(start, i).trim());
+        start = i + 1;
+      }
+    }
+    parts.push(src.slice(start).trim());
+    return parts.filter(Boolean);
   }
 
   function filterCssBlock(src){
@@ -72,7 +95,7 @@ export function cleanStyles(root, styleEntries){
         }
         continue;
       }
-      const sels = prelude.split(',').map(s => s.trim()).filter(Boolean);
+      const sels = splitSelectorList(prelude);
       const keepSels = sels.filter(sel => {
         const classes = [...sel.matchAll(/\.(-?[A-Za-z_][\w-]*)/g)].map(m => m[1]);
         if(classes.length === 0) return true;

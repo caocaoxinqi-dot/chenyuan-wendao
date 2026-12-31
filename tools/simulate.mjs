@@ -9,6 +9,9 @@ const require = createRequire('E:/npm-global/node_modules/playwright/package.jso
 const { chromium } = require('playwright');
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const TOTAL = Math.max(30, Number(process.env.SIM_LIVES) || 1000);
+const DEBUG = process.env.SIM_DEBUG === '1';
+const TRACE = process.env.SIM_TRACE === undefined ? -1 : Number(process.env.SIM_TRACE);
+const TRACE_FROM = process.env.SIM_TRACE_FROM === undefined ? -1 : Number(process.env.SIM_TRACE_FROM);
 const OUT_DIR = path.join(root, 'reports');
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
@@ -33,6 +36,7 @@ const THRESHOLDS = {
 const ORIGINS = ['farm', 'merchant', 'prince', 'yaoling', 'hunter', 'scholar'];
 const TALENTS = ['sheng_ti', 'zhizun_gu', 'tuntian_mo', 'jianxin', 'danxin', 'caishen', 'shouyuan', 'taiyang_ti'];
 const STRATEGIES = ['random', 'greedy', 'optimal'];
+const DIFFICULTIES = ['xiaoyao', 'niting', 'dadao'];
 
 function buildConfigs(total) {
   const configs = [];
@@ -42,13 +46,14 @@ function buildConfigs(total) {
       strategy: STRATEGIES[i % 3],
       originId: ORIGINS[i % ORIGINS.length],
       rootId: ['triple', 'single', 'dual'][i % 3],
-      talentId: TALENTS[(i * 7) % TALENTS.length]
+      talentId: TALENTS[(i * 7) % TALENTS.length],
+      difficulty: DIFFICULTIES[i % DIFFICULTIES.length]
     });
   }
   return configs;
 }
 
-const browser = await chromium.launch({ headless: true, executablePath: CHROME });
+const browser = await chromium.launch({ headless: true, executablePath: CHROME, args: DEBUG ? ['--js-flags=--expose-gc'] : [] });
 let lives = [];
 let economy = null;
 let extraMetrics = null;
@@ -58,17 +63,46 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'zh-CN', serviceWorkers: 'block' });
   const page = await ctx.newPage();
   page.setDefaultTimeout(60000);
-  page.on('console', m => { if (m.text().startsWith('SIM_PROGRESS ')) console.log(m.text().slice(13)); });
+  page.on('console', m => {
+    const text = m.text();
+    if (text.startsWith('SIM_PROGRESS ')) console.log(text.slice(13));
+    else if (DEBUG && text.startsWith('SIM_LIFE ')) console.log(text);
+    else if (DEBUG && text.startsWith('SIM_STAGE ')) console.log(text);
+    else if (DEBUG && text.startsWith('SIM_GLOBAL ')) console.log(text);
+    else if (DEBUG && text.startsWith('SIM_HOOK ')) console.log(text);
+  });
   await page.goto(httpSrv.url + '/index.html', { waitUntil: 'load' });
   await page.waitForSelector('#startGame');
   await page.click('#startGame');
   await page.waitForTimeout(300);
+  const HEAP = process.env.SIM_HEAP === '1';
+  let cdp = null;
+  if (HEAP) {
+    cdp = await ctx.newCDPSession(page);
+    await cdp.send('HeapProfiler.enable');
+    await cdp.send('Debugger.enable');
+    await cdp.send('HeapProfiler.startSampling', { samplingInterval: 16384 });
+  }
   const tLives0 = Date.now();
 
-  const configs = buildConfigs(TOTAL);
-  lives = await page.evaluate(async (cfgs) => {
+  let configs = buildConfigs(TOTAL);
+  if (process.env.SIM_ONLY !== undefined && process.env.SIM_ONLY !== '') {
+    const only = Number(process.env.SIM_ONLY);
+    configs = configs.filter(c => c.idx === only);
+  }
+  lives = await page.evaluate(async ({ cfgs, debug, trace, traceFrom }) => {
     const D = window.V34Destiny;
     const S = window.V34Systems;
+    const origRandom = Math.random;
+    function mulberry32(seed){
+      let a = seed >>> 0;
+      return function(){
+        a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
     const origRender = window.renderGame;
     const origSave = window.saveState;
     const origOpen = window.openModal;
@@ -76,6 +110,18 @@ try {
     const origSound = window.sound;
     const origHeader = window.renderHeader;
     const origToast = window.toast;
+    let simTraceLife = false;
+    const breakHooks = window.V5Kernel && window.V5Kernel.hooks && window.V5Kernel.hooks.breakDone;
+    if (debug && Array.isArray(breakHooks)) {
+      breakHooks.forEach(function(fn, i){
+        breakHooks[i] = function(){
+          if (simTraceLife) console.log('SIM_HOOK breakDone ' + i + ' start');
+          const r = fn.apply(this, arguments);
+          if (simTraceLife) console.log('SIM_HOOK breakDone ' + i + ' end');
+          return r;
+        };
+      });
+    }
     window.renderGame = function(){};
     window.saveState = function(){};
     window.openModal = function(){};
@@ -108,20 +154,51 @@ try {
       }
       return best;
     }
+    function withTimeout(promise, ms, fallback) {
+      return Promise.race([
+        Promise.resolve(promise).catch(() => fallback),
+        new Promise(resolve => setTimeout(() => resolve(fallback), ms))
+      ]);
+    }
     const results = [];
     for (const cfg of cfgs) {
-      if (cfg.idx > 0 && cfg.idx % 50 === 0) {
+      if (cfg.idx > 0 && cfg.idx % 10 === 0) {
         console.log('SIM_PROGRESS sim progress ' + cfg.idx + '/' + cfgs.length + ' (' + Math.round((Date.now() - __tSimStart) / 1000) + 's)');
         await new Promise(r => setTimeout(r, 0));
       }
+      if (debug) console.log('SIM_LIFE ' + cfg.idx);
+      if (debug && cfg.idx % 10 === 0) {
+        if (typeof window.gc === 'function') { try { window.gc(); } catch (_) {} }
+        let extra = '';
+        try {
+          const big = [];
+          for (const k of Object.keys(window)) {
+            let v; try { v = window[k]; } catch (_) { continue; }
+            if (!v || (typeof v !== 'object' && typeof v !== 'function')) continue;
+            try {
+              if (Array.isArray(v)) { if (v.length > 50) big.push(k + ':arr=' + v.length); }
+              else if (typeof v === 'object') { const n = Object.keys(v).length; if (n > 50) big.push(k + ':keys=' + n); }
+            } catch (_) {}
+          }
+          let ls = 0;
+          for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); ls += (k || '').length + (localStorage.getItem(k) || '').length; }
+          extra = ' stateJSON=' + (typeof state !== 'undefined' ? JSON.stringify(state).length : -1) + ' ls=' + ls + ' big=' + big.slice(0, 20).join(',');
+        } catch (e) { extra = ' probeErr=' + e.message; }
+        console.log('SIM_GLOBAL ' + cfg.idx + ' scenes=' + Object.keys(D.SCENES).length + ' heap=' + (performance.memory ? performance.memory.usedJSHeapSize : 0) + extra);
+      }
+      Math.random = mulberry32((0x9e3779b9 ^ Math.imul(cfg.idx + 1, 2654435761)) >>> 0);
+      const traceLife = debug && (cfg.idx === trace || (traceFrom >= 0 && cfg.idx >= traceFrom));
+      simTraceLife = traceLife;
       try {
         S.startFreshCharacter({ name: '模拟' + cfg.idx, originId: cfg.originId, rootId: cfg.rootId });
         state.talentsV5 = [cfg.talentId];
         state.v34 = state.v34 || {};
+        if(window.V10Wire) V10Wire.ensureAll(state);
+        if(window.V10Core) V10Core.applySettings(state, { difficulty:cfg.difficulty, autoPause:false });
         const startWm = state.worldMonths || 1;
         const startAge = state.ageMonths || 192;
         const stats = {
-          strategy: cfg.strategy, originId: cfg.originId, talentId: cfg.talentId,
+          strategy: cfg.strategy, originId: cfg.originId, talentId: cfg.talentId, difficulty: cfg.difficulty,
           monthsToRealm: {}, unlockedAt: {}, scenes: 0, breaks: 0, events: 0,
           stepsToStage: {}, stonesAt60: null, pillsAt60: null, stonesPeak: 0, realmAt60: 0,
           dead: false, deathMonth: null, months: 0, stalled: false, finalRealm: 0, finalStage: 0, echoResolved: 0
@@ -129,6 +206,7 @@ try {
         let guard = 0;
         while (!state.mortalDead && guard < 500 && (state.worldMonths - startWm) < 240) {
           guard++;
+          if (traceLife) console.log('SIM_STAGE ' + cfg.idx + ' scene ' + guard);
           let sc = null;
           try { sc = D.currentScene(); } catch (_) {}
           if (sc && sc.choices && sc.choices.length) {
@@ -146,17 +224,23 @@ try {
           }
           if (state.mortalDead) break;
           if (state.qi >= qiMax()) {
+            if (traceLife) console.log('SIM_STAGE ' + cfg.idx + ' break ' + guard);
             const strat = cfg.strategy === 'random' ? ['steady', 'pill', 'burnLife'][Math.floor(Math.random() * 3)] : 'steady';
-            try { const r = await S.v4PerformBreak(strat, { instant: true }); if (r && r.ok && r.success) stats.breaks++; } catch (_) {}
+            try {
+              const r = await withTimeout(S.v4PerformBreak(strat, { instant: true }), 2500, { ok:false, timeout:true });
+              if (r && r.ok && r.success) stats.breaks++;
+            } catch (_) {}
           }
           if (state.mortalDead) break;
           const elapsedNow = state.worldMonths - startWm;
           if (elapsedNow > 0 && elapsedNow % 6 === 0 && window.V5Plus) {
+            if (traceLife) console.log('SIM_STAGE ' + cfg.idx + ' mastery ' + guard);
             const ids = Object.keys(state.unlock40 || {});
             const fid = ids.length ? ids[(elapsedNow / 6 + cfg.idx) % ids.length] : null;
             if (fid && V5Plus.MASTERY_DEFS[fid]) { try { V5Plus.performMasteryAction(fid, 1); } catch (_) {} }
           }
           try {
+            if (traceLife) console.log('SIM_STAGE ' + cfg.idx + ' cultivate ' + guard);
             const mode = cfg.strategy === 'random' ? ['gentle', 'surge', 'insight'][Math.floor(Math.random() * 3)] : (cfg.strategy === 'optimal' && (state.heartDemon || 0) > 30 ? 'insight' : 'gentle');
             S.cultivateStep(mode);
           } catch (_) { D.passMonths(0.5, '打坐'); }
@@ -184,6 +268,65 @@ try {
         stats.echoResolved = ((state.v5plus && state.v5plus.echoes) || []).filter(e => e.status === 'resolved').length;
         stats.unlockCount60 = Object.keys(stats.unlockedAt).filter(k => stats.unlockedAt[k] <= 60).length;
         stats.stalled = !stats.dead && stats.realmAt60 < 1 && (stats.layerAt60 || 1) < 2 && stats.scenes < 5;
+        stats.v10 = { attempted:false, combat:false, link:false, sectBuild:false, war:false };
+        try {
+          if (traceLife) console.log('SIM_STAGE ' + cfg.idx + ' v10probe');
+          const probe = JSON.parse(JSON.stringify(state));
+          probe.created = true; probe.mortalDead = false;
+          probe.hp = Math.max(100, Number(probe.hp) || 0);
+          probe.stones = Math.max(100000, Number(probe.stones) || 0);
+          probe.worldSeed = probe.worldSeed || ('sim-v10-' + cfg.idx);
+          if(window.V10Core) V10Core.applySettings(probe, { difficulty:cfg.difficulty, autoPause:false });
+          if(window.V10Wire) V10Wire.ensureAll(probe);
+          stats.v10.attempted = true;
+          if(window.V10Combat){
+            const battle = V10Combat.quickResolve(probe, {
+              mode:'quick', replace:true,
+              enemy:{ name:'模拟木人', hp:120, atk:8, def:2, speed:5 }
+            });
+            stats.v10.combat = !!(battle && (battle.ok || battle.battle || battle.result));
+          }
+          if(window.V10Wire){
+            const links = V10Wire.availableLinks(probe);
+            if(links.length){
+              const linked = V10Wire.runLink(probe, links[0].id);
+              stats.v10.link = !!(linked && linked.ok);
+            }
+          }
+          if(window.V10Sect){
+            let sx = V10Sect.ensure(probe);
+            if(!sx.created){
+              V10Sect.createSect(probe, {
+                name:'模拟问道宗', title:'开山祖师', badge:'道', motto:'大道同行', technique:'万象归元经',
+                alignment:'neutral', site:'qingfeng', recruitStandard:'balanced', route:'comprehensive'
+              }, { free:true });
+              sx = V10Sect.ensure(probe);
+            }
+            if(sx && sx.created){
+              probe.stones = Math.max(100000, Number(probe.stones) || 0);
+              sx.resources.supplies = Math.max(2000, Number(sx.resources.supplies) || 0);
+              sx.resources.contribution = Math.max(2000, Number(sx.resources.contribution) || 0);
+              sx.resources.influence = Math.max(500, Number(sx.resources.influence) || 0);
+              sx.resources.prestige = Math.max(500, Number(sx.resources.prestige) || 0);
+              sx.land = Object.assign({}, sx.land || {}, { capacity:Math.max(240, Number(sx.land && sx.land.capacity) || 0) });
+              sx.lastTick = probe.worldMonths;
+              const built = V10Sect.buildBuilding(probe, 'kitchen');
+              stats.v10.sectBuild = !!(built && built.ok);
+            }
+          }
+          if(window.V10War && window.V10Sect){
+            const sx = V10Sect.ensure(probe);
+            const targetId = Object.keys(sx.world && sx.world.factions || {}).find(key => {
+              const row = sx.world.factions[key];
+              return key !== 'player' && row && row.alive !== false;
+            }) || '';
+            if(targetId){
+              sx.resources.supplies = Math.max(100, Number(sx.resources.supplies) || 0);
+              const war = V10War.startWar(probe, { targetId, goal:'territory', troops:1, supplies:0 });
+              stats.v10.war = !!(war && war.ok);
+            }
+          }
+        } catch (_) {}
         results.push(stats);
       } catch (err) {
         results.push({ strategy: cfg.strategy, originId: cfg.originId, talentId: cfg.talentId, error: String(err && err.stack || err), dead: false, stalled: true, months: 0, scenes: 0, unlockedAt: {}, monthsToRealm: {}, stonesPeak: 0, stonesAt60: 0, pillsAt60: 0, realmAt60: 0 });
@@ -196,8 +339,39 @@ try {
     window.sound = origSound;
     window.renderHeader = origHeader;
     window.toast = origToast;
+    Math.random = origRandom;
     return results;
-  }, configs);
+  }, { cfgs: configs, debug: DEBUG, trace: TRACE, traceFrom: TRACE_FROM });
+  if (HEAP) {
+    const { profile } = await cdp.send('HeapProfiler.stopSampling');
+    const agg = new Map();
+    const sites = new Map();
+    (function walk(node) {
+      const cf = node.callFrame || {};
+      const key = (cf.functionName || '(anon)') + ' @ ' + (cf.url ? cf.url.split('/').pop() : '') + ':' + cf.lineNumber + ':' + cf.columnNumber;
+      agg.set(key, (agg.get(key) || 0) + (node.selfSize || 0));
+      if ((node.selfSize || 0) > 0) {
+        const sk = cf.scriptId + '|' + cf.lineNumber + '|' + cf.columnNumber + '|' + (cf.functionName || '');
+        sites.set(sk, { scriptId: cf.scriptId, line: cf.lineNumber, col: cf.columnNumber, fn: cf.functionName || '(anon)', self: (sites.get(sk) ? sites.get(sk).self : 0) + node.selfSize });
+      }
+      (node.children || []).forEach(walk);
+    })(profile.head);
+    const top = [...agg.entries()].sort((a, b) => b[1] - a[1]).slice(0, 40);
+    console.log('HEAP TOP (sampled live bytes):');
+    for (const [k, v] of top) console.log('  ' + (v / 1048576).toFixed(1) + ' MB  ' + k);
+    const siteList = [...sites.values()].sort((a, b) => b.self - a.self).slice(0, 6);
+    for (const s of siteList) {
+      console.log('HEAP SITE ' + (s.self / 1048576).toFixed(1) + 'MB fn=' + s.fn + ' scriptId=' + s.scriptId + ' line=' + s.line + ' col=' + s.col);
+      try {
+        const { scriptSource } = await cdp.send('Debugger.getScriptSource', { scriptId: s.scriptId });
+        const srcLines = scriptSource.split('\n');
+        console.log('  HEAD: ' + JSON.stringify(scriptSource.slice(0, 160)));
+        const ln = srcLines[s.line] || '';
+        console.log('  AT: ' + JSON.stringify(ln.slice(Math.max(0, s.col - 160), s.col + 240)));
+      } catch (e) { console.log('  srcErr ' + e.message); }
+    }
+    fs.writeFileSync(path.join(OUT_DIR, '_heap-profile.json'), JSON.stringify(profile));
+  }
   console.log(`1000-life loop batch done (${lives.length} lives) in ${((Date.now() - tLives0) / 1000).toFixed(1)}s. Running economy + wound + build simulations...`);
 
   economy = await page.evaluate(() => {
@@ -210,18 +384,62 @@ try {
     let seed = 1;
     const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
     const nowLife = () => (state.worldMonths || 1) + (state.lifespanBonusYears || 0) * 12 - (state.ageMonths || 192);
+    const TRADE_START = 2000;
+    let tradeRun = null;
+    function beginTradeRun() {
+      tradeRun = { profit: 0, slices: [0, 0, 0, 0] };
+      state.stones = TRADE_START;
+    }
+    function syncTradeCapital() {
+      if (tradeRun) state.stones = TRADE_START + tradeRun.profit;
+    }
+    function recordTradeCash(delta, seg) {
+      if (!tradeRun) return;
+      tradeRun.profit += delta;
+      if (seg >= 0) tradeRun.slices[seg] += delta;
+    }
+    function tradeBuy(goodId, n, seg) {
+      syncTradeCapital();
+      const res = S.goodsBuy(goodId, n);
+      if (res && res.ok) recordTradeCash(-res.n * res.unitPrice, seg);
+      syncTradeCapital();
+      return res;
+    }
+    function tradeSell(goodId, n, seg) {
+      syncTradeCapital();
+      const res = S.goodsSell(goodId, n);
+      if (res && res.ok) recordTradeCash(res.rev, seg);
+      syncTradeCapital();
+      return res;
+    }
+    function tradeDeliver(id, seg) {
+      syncTradeCapital();
+      const res = S.deliverTradeOrder(id);
+      if (res && res.ok) recordTradeCash(res.reward || 0, seg);
+      syncTradeCapital();
+      return res;
+    }
     function resetTrader(i) {
       seed = 202600 + i * 131;
-      S.startFreshCharacter({ name: '商' + i, originId: 'merchant', rootId: 'triple' });
+      S.startFreshCharacter({ name: '商' + i, originId: 'merchant', rootId: 'triple', seed: 'trade-sim-' + i });
+      // 跑商对照口径：固定世界种子保证可复现；隔离 V10 人生剧本的年度被动与成长收益，只统计买卖/订单盈亏
+      try {
+        if (window.V10Story && typeof V10Story.ensure === 'function') {
+          const story = V10Story.ensure(state);
+          if (story) { story.lastPassiveYear = 1e9; story.growthStage = 1e9; }
+        }
+      } catch (_) {}
       state.lifespanBonusYears = 100000; state.mortalDead = false; state.realm = 1; state.layer = 5;
-      state.stones = 2000; state.v34.warehouseCap = 60;
+      state.v34.warehouseCap = 60;
       state.v34.tradeMarket = {}; state.v34.tradeOrders = []; state.v34.tradeAccepted = []; state.v34.tradeOrderMonth = -99; state.v34.fixedOrderDone = false;
       state.currentLoc = cities[i % cities.length];
+      beginTradeRun();
     }
     function go(locId) {
       if (state.currentLoc === locId) return 0;
       const before = state.worldMonths;
       V3.travelTo(locId, { force: true, roadEvent: false, quiet: true, riskConfirmed: true, deferSave: true });
+      syncTradeCapital();
       return state.worldMonths - before;
     }
     function finishRemaining(w0) {
@@ -257,9 +475,10 @@ try {
     const sameCity = [];
     for (let r = 0; r < 5; r++) {
       resetTrader(r);
-      const s0 = state.stones, w0 = state.worldMonths, l0 = nowLife();
-      for (let k = 0; k < 100; k++) { S.goodsBuy(GOODS[k % 5], 3); S.goodsSell(GOODS[k % 5], 3); }
-      sameCity.push({ profit: state.stones - s0, months: state.worldMonths - w0, travelMonths: 0, endStones: state.stones, lifeMonthsSpent: l0 - nowLife() });
+      const w0 = state.worldMonths, l0 = nowLife();
+      for (let k = 0; k < 100; k++) { tradeBuy(GOODS[k % 5], 3, -1); tradeSell(GOODS[k % 5], 3, -1); }
+      syncTradeCapital();
+      sameCity.push({ profit: tradeRun.profit, months: state.worldMonths - w0, travelMonths: 0, endStones: state.stones, lifeMonthsSpent: l0 - nowLife() });
     }
     const sameCitySummary = { ...summarizeRuns(sameCity), lifeMonthsSpentAvg: +(sameCity.reduce((a, b) => a + b.lifeMonthsSpent, 0) / sameCity.length).toFixed(1), note: '原地连做 100 次低买高卖（同城实时报价，含买卖税与市场深度反噬）' };
 
@@ -269,35 +488,29 @@ try {
       const a = cities[r % cities.length], b = cities[(r * 3 + 4) % cities.length];
       const ga = GOODS[r % 5], gb = GOODS[(r + 2) % 5];
       state.currentLoc = a;
-      const s0 = state.stones, w0 = state.worldMonths, l0 = nowLife();
+      const w0 = state.worldMonths, l0 = nowLife();
       let travelMonths = 0;
-      const sliceProfit = [0, 0, 0, 0];
-      let lastMark = 0;
       for (let trip = 0; trip < 120 && (state.worldMonths - w0) < 240; trip++) {
-        while ((state.v34.goods[ga] || 0) < 50 && state.stones > 600) { const r2 = S.goodsBuy(ga, Math.min(10, Math.floor((state.stones - 500) / Math.max(1, S.marketQuote(ga, a).buy)))); if (!r2.ok) break; }
+        const seg = Math.min(3, Math.floor((state.worldMonths - w0) / 60));
+        while ((state.v34.goods[ga] || 0) < 50 && state.stones > 600) { const r2 = tradeBuy(ga, Math.min(10, Math.floor((state.stones - 500) / Math.max(1, S.marketQuote(ga, a).buy))), seg); if (!r2.ok) break; }
         travelMonths += go(b);
-        for (const g of GOODS) if (state.v34.goods[g] > 0) S.goodsSell(g, state.v34.goods[g]);
-        while ((state.v34.goods[gb] || 0) < 50 && state.stones > 600) { const r2 = S.goodsBuy(gb, Math.min(10, Math.floor((state.stones - 500) / Math.max(1, S.marketQuote(gb, b).buy)))); if (!r2.ok) break; }
+        for (const g of GOODS) if (state.v34.goods[g] > 0) tradeSell(g, state.v34.goods[g], seg);
+        while ((state.v34.goods[gb] || 0) < 50 && state.stones > 600) { const r2 = tradeBuy(gb, Math.min(10, Math.floor((state.stones - 500) / Math.max(1, S.marketQuote(gb, b).buy))), seg); if (!r2.ok) break; }
         travelMonths += go(a);
-        for (const g of GOODS) if (state.v34.goods[g] > 0) S.goodsSell(g, state.v34.goods[g]);
-        const done = state.worldMonths - w0;
-        for (let s = 0; s < 4; s++) {
-          if (done >= (s + 1) * 60 && lastMark < (s + 1) * 60) { sliceProfit[s] = (state.stones - s0) - sliceProfit.slice(0, s).reduce((x, y) => x + y, 0); lastMark = (s + 1) * 60; }
-        }
+        for (const g of GOODS) if (state.v34.goods[g] > 0) tradeSell(g, state.v34.goods[g], seg);
       }
       finishRemaining(w0);
-      blindFixed.push({ profit: state.stones - s0, months: 240, travelMonths, endStones: state.stones, lifeMonthsSpent: l0 - nowLife(), sliceProfit });
+      syncTradeCapital();
+      blindFixed.push({ profit: tradeRun.profit, months: 240, travelMonths, endStones: state.stones, lifeMonthsSpent: l0 - nowLife(), sliceProfit: tradeRun.slices.slice() });
     }
 
     const blindOrders = [];
     for (let r = 0; r < 30; r++) {
       resetTrader(r + 50);
-      const s0 = state.stones, w0 = state.worldMonths, l0 = nowLife();
+      const w0 = state.worldMonths, l0 = nowLife();
       let travelMonths = 0;
-      const sliceProfit = [0, 0, 0, 0];
       for (let step = 0; step < 160 && (state.worldMonths - w0) < 240; step++) {
         const seg = Math.min(3, Math.floor((state.worldMonths - w0) / 60));
-        const beforeSeg = state.stones;
         S.refreshTradeOrders(true);
         for (const o of S.tradeOrdersFor(state.currentLoc).board) {
           if (state.v34.tradeAccepted.length < 3) S.acceptTradeOrder(o.id);
@@ -306,27 +519,25 @@ try {
           const have = state.v34.goods[o.goodId] || 0;
           if (have < o.count) {
             const q = S.marketQuote(o.goodId, state.currentLoc);
-            if (q.buy * (o.count - have) <= state.stones - 100 && S.goodsCount(state.v34) + (o.count - have) <= 60) S.goodsBuy(o.goodId, o.count - have);
+            if (q.buy * (o.count - have) <= state.stones - 100 && S.goodsCount(state.v34) + (o.count - have) <= 60) tradeBuy(o.goodId, o.count - have, seg);
           }
-          if ((state.v34.goods[o.goodId] || 0) >= o.count && o.targetLoc === state.currentLoc) S.deliverTradeOrder(o.id);
+          if ((state.v34.goods[o.goodId] || 0) >= o.count && o.targetLoc === state.currentLoc) tradeDeliver(o.id, seg);
         }
         const next = cities[(cities.indexOf(state.currentLoc) + 1) % cities.length];
         travelMonths += go(next);
-        sliceProfit[seg] += state.stones - beforeSeg;
       }
       finishRemaining(w0);
-      blindOrders.push({ profit: state.stones - s0, months: 240, travelMonths, endStones: state.stones, lifeMonthsSpent: l0 - nowLife(), sliceProfit });
+      syncTradeCapital();
+      blindOrders.push({ profit: tradeRun.profit, months: 240, travelMonths, endStones: state.stones, lifeMonthsSpent: l0 - nowLife(), sliceProfit: tradeRun.slices.slice() });
     }
 
     const smart = [];
     for (let r = 0; r < 30; r++) {
       resetTrader(r + 100);
-      const s0 = state.stones, w0 = state.worldMonths, l0 = nowLife();
+      const w0 = state.worldMonths, l0 = nowLife();
       let travelMonths = 0;
-      const sliceProfit = [0, 0, 0, 0];
       for (let step = 0; step < 100 && (state.worldMonths - w0) < 240; step++) {
         const seg = Math.min(3, Math.floor((state.worldMonths - w0) / 60));
-        const beforeSeg = state.stones;
         const cur = state.currentLoc;
         S.refreshTradeOrders(false);
         const mine0 = S.tradeOrdersFor(cur).mine;
@@ -336,11 +547,11 @@ try {
           if (surplus > 0) {
             const q = S.marketQuote(g, cur);
             const avgC = (state.v34.goodsCost[g] || 0) / Math.max(1, state.v34.goods[g] || 1);
-            if (q.sell > avgC || q.scarce) S.goodsSell(g, surplus);
+            if (q.sell > avgC || q.scarce) tradeSell(g, surplus, seg);
           }
         }
         for (const o of S.tradeOrdersFor(cur).here) {
-          if ((state.v34.goods[o.goodId] || 0) + countBag(o.goodId) >= o.count) S.deliverTradeOrder(o.id);
+          if ((state.v34.goods[o.goodId] || 0) + countBag(o.goodId) >= o.count) tradeDeliver(o.id, seg);
         }
         const board = S.tradeOrdersFor(cur).board;
         let best = null;
@@ -392,29 +603,30 @@ try {
           if (inBoard && state.v34.tradeAccepted.length < 3) S.acceptTradeOrder(chosen.id);
           if (inMine || S.tradeOrdersFor(chosen.buyCity).mine.some(x => x.id === chosen.id)) {
             const have = state.v34.goods[chosen.goodId] || 0;
-            if (have < chosen.count) S.goodsBuy(chosen.goodId, Math.min(40, chosen.count - have));
+            if (have < chosen.count) tradeBuy(chosen.goodId, Math.min(40, chosen.count - have), seg);
             travelMonths += go(chosen.target);
             for (const o of S.tradeOrdersFor(chosen.target).here) {
-              if ((state.v34.goods[o.goodId] || 0) + countBag(o.goodId) >= o.count) S.deliverTradeOrder(o.id);
+              if ((state.v34.goods[o.goodId] || 0) + countBag(o.goodId) >= o.count) tradeDeliver(o.id, seg);
             }
           } else {
             const have = state.v34.goods[chosen.goodId] || 0;
-            if (have > 0) S.goodsSell(chosen.goodId, have);
+            if (have > 0) tradeSell(chosen.goodId, have, seg);
           }
         } else {
           travelMonths += go(chosen.buyCity);
-          S.goodsBuy(chosen.goodId, chosen.qty);
+          tradeBuy(chosen.goodId, chosen.qty, seg);
           travelMonths += go(chosen.target);
           const have = state.v34.goods[chosen.goodId] || 0;
-          if (have > 0) S.goodsSell(chosen.goodId, have);
+          if (have > 0) tradeSell(chosen.goodId, have, seg);
         }
-        sliceProfit[seg] += state.stones - beforeSeg;
       }
       finishRemaining(w0);
-      smart.push({ profit: state.stones - s0, months: 240, travelMonths, endStones: state.stones, lifeMonthsSpent: l0 - nowLife(), sliceProfit });
+      syncTradeCapital();
+      smart.push({ profit: tradeRun.profit, months: 240, travelMonths, endStones: state.stones, lifeMonthsSpent: l0 - nowLife(), sliceProfit: tradeRun.slices.slice() });
     }
 
     // Cross-city single-trip profit margin net of travel time cost (life-month equivalent)
+    tradeRun = null;
     state.lifespanBonusYears = 100000; state.mortalDead = false;
     state.v34.tradeMarket = {};
     const tripSamples = [];
@@ -428,11 +640,12 @@ try {
       if (lowC !== highC) {
         state.v34.tradeMarket = {}; state.v34.warehouseCap = 500; state.stones = 10000;
         state.currentLoc = lowC;
-        const st0 = state.stones, wm0 = state.worldMonths;
+        const wm0 = state.worldMonths;
         const b = S.goodsBuy(g, 15);
         go(highC);
         const s = S.goodsSell(g, b.n);
-        tripSamples.push({ good: g, from: lowC, to: highC, n: b.n, buyUnit: b.unitPrice, sellUnit: s.unitPrice, netStones: state.stones - st0, monthsCost: +(state.worldMonths - wm0).toFixed(2), roiPct: +(((state.stones - st0) / (b.n * b.unitPrice)) * 100).toFixed(1) });
+        const netStones = (s && s.ok ? s.rev : 0) - b.n * b.unitPrice;
+        tripSamples.push({ good: g, from: lowC, to: highC, n: b.n, buyUnit: b.unitPrice, sellUnit: s.unitPrice, netStones, monthsCost: +(state.worldMonths - wm0).toFixed(2), roiPct: +((netStones / (b.n * b.unitPrice)) * 100).toFixed(1) });
       }
     }
 
@@ -489,6 +702,15 @@ function summarize(list) {
   }
   const stones60 = list.map(x => x.stonesAt60).filter(v => typeof v === 'number');
   const pills60 = list.map(x => x.pillsAt60).filter(v => typeof v === 'number');
+  const v10Rows = list.map(x => x.v10).filter(Boolean);
+  const v10 = {
+    attempted:v10Rows.filter(x => x.attempted).length,
+    combat:v10Rows.filter(x => x.combat).length,
+    link:v10Rows.filter(x => x.link).length,
+    sectBuild:v10Rows.filter(x => x.sectBuild).length,
+    war:v10Rows.filter(x => x.war).length,
+    difficulties:Object.fromEntries(DIFFICULTIES.map(id => [id, list.filter(x => x.difficulty === id).length]))
+  };
   return {
     lives: n, dead, deadRate: pct(dead, n), stalled, stalledRate: pct(stalled, n), errors,
     avgScenes: Math.round(avg(list.map(x => x.scenes))),
@@ -501,7 +723,8 @@ function summarize(list) {
     stonesAt60Avg: Math.round(avg(stones60)),
     pillsAt60Avg: Math.round(avg(pills60) * 10) / 10,
     stonesPeakAvg: Math.round(avg(list.map(x => x.stonesPeak || 0))),
-    snowballCount: list.filter(x => (x.monthsToRealm && x.monthsToRealm[6] !== undefined && x.monthsToRealm[6] <= 60) || (x.stonesPeak || 0) > THRESHOLDS.snowballStonesMax).length
+    snowballCount: list.filter(x => (x.monthsToRealm && x.monthsToRealm[6] !== undefined && x.monthsToRealm[6] <= 60) || (x.stonesPeak || 0) > THRESHOLDS.snowballStonesMax).length,
+    v10
   };
 }
 
@@ -542,7 +765,7 @@ const lines = [];
 lines.push('# 尘缘问道 · 1000 世平衡报告');
 lines.push('');
 lines.push(`- 生成时间：${new Date().toISOString()}`);
-lines.push(`- 样本：${overall.lives} 世（随机 / 贪心 / 最优三策略 × 多出身 × 多天赋）`);
+lines.push(`- 样本：${overall.lives} 世（随机 / 贪心 / 最优三策略 × 多出身 × 多天赋 × 三难度）`);
 lines.push(`- 阈值：进展率 ≥ ${THRESHOLDS.progressRateMin * 100}% · 停滞率 ≤ ${THRESHOLDS.stalledRateMax * 100}% · 滚雪球 ${THRESHOLDS.snowballCountMax} 局 · 寿元耗尽率 ${THRESHOLDS.lifespanExhaustionMin * 100}%–${THRESHOLDS.lifespanExhaustionMax * 100}%`);
 lines.push(`- 结论：${anomalies.length ? '⚠ 发现异常 ' + anomalies.length + ' 项' : '✓ 全部通过'}`);
 lines.push('');
@@ -555,6 +778,11 @@ for (const s of STRATEGIES) {
   const r = byStrategy[s];
   lines.push(`| ${s} | ${r.lives} | ${r.deadRate}% | ${r.stalledRate}% | ${r.avgStage} 层阶 | ${r.avgScenes} | ${r.avgBreaks} | ${r.stonesAt60Avg} | ${r.pillsAt60Avg} | ${r.snowballCount} |`);
 }
+lines.push('');
+lines.push('## V10 三难度与新系统覆盖');
+lines.push('');
+lines.push(`- 三难度样本：逍遥 ${overall.v10.difficulties.xiaoyao} 世 / 标准 ${overall.v10.difficulties.niting} 世 / 争锋 ${overall.v10.difficulties.dadao} 世。`);
+lines.push(`- 在每世结束状态的真实克隆上执行：V10 战斗 ${overall.v10.combat}/${overall.v10.attempted} 世成功、跨系统联动 ${overall.v10.link}/${overall.v10.attempted} 世触发、宗门建设 ${overall.v10.sectBuild}/${overall.v10.attempted} 世成功、宗门战争 ${overall.v10.war}/${overall.v10.attempted} 世开战。`);
 lines.push('');
 lines.push('## 到小境界的月数（达成率 / 达成者均月 / 全体等效均月*）');
 lines.push('> *全体等效均月：240 月内未达成该层者按 240 月计入均值，避免只看少数高手的幸存者偏差。');

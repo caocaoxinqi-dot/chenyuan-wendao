@@ -1012,6 +1012,7 @@ function resolve(s, eventId, idx, meta){
   if(p.arcs.length > 4) p.arcs = p.arcs.slice(-4);
   scheduleNext(s);
   try { if(window.V8World && V8World.onPlotResolved) V8World.onPlotResolved(s, t.id, idx2, gains, costs); } catch(_){}
+  try { if(window.V10Story && V10Story.onPlotResolved) V10Story.onPlotResolved(s, t.id, idx2, gains, costs); } catch(_){}
   const resultText = shortResult(c, gains, costs, t.tier);
   let hypeResult = null;
   try {
@@ -1105,11 +1106,12 @@ function mingtuHtml(s){
       '<div style="font-size:11px;line-height:1.5;color:#7b7062;margin-top:2px">' + (next ? '关键局势：' + E(next) : '此事仍在酝酿') + '</div>' +
     '</div>';
   }).join('');
-  if(!rows) return '';
+  const v10Card = (window.V10Story && typeof V10Story.cardHtml === 'function') ? V10Story.cardHtml(s) : '';
+  if(!rows) return v10Card;
   const tierLabel = { minor:'小事', normal:'普通', important:'重要', payoff:'爽点' };
   const rhythm = p.history.slice(-3).filter(h => h && h.tier).map(h => tierLabel[h.tier] || h.tier).join(' → ');
   return '<div class="v5plus-card" id="v7PlotCard" style="margin-top:8px;padding:9px 10px">' +
-    '<div class="v5plus-card-head"><b>眼下之事</b><span style="font-size:10.5px;color:#8a6a2b">' + (rhythm ? '近三次：' + E(rhythm) : '因果正在走') + '</span></div>' + rows + '</div>';
+    '<div class="v5plus-card-head"><b>眼下之事</b><span style="font-size:10.5px;color:#8a6a2b">' + (rhythm ? '近三次：' + E(rhythm) : '因果正在走') + '</span></div>' + rows + '</div>' + v10Card;
 }
 function register(){
   if(!window.V55Story || !V55Story.EVENTS || V55Story.EVENTS.v7_plot_event) return;
@@ -1128,6 +1130,7 @@ function tick(s, month){
   if(!p) return;
   recycle(s);
   arm(s, month);
+  try { if(window.V10Story && typeof V10Story.tick === 'function') V10Story.tick(s, month); } catch(_){}
 }
 function boot(){
   register();

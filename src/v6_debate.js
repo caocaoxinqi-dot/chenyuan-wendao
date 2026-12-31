@@ -234,7 +234,7 @@ function finish(s, d, debate){
     if(s.v34) s.v34.insight = Math.min(99, Math.round(num(s.v34.insight, 0) + 2));
     s.standing = s.standing || {};
     s.standing.righteous = Math.round(num(s.standing.righteous, 0) + 4);
-    s.heartDemon = clamp(Math.round(num(s.heartDemon, 0) - 1), 0, 100);
+    s.heartDemon = clamp(num(s.heartDemon, 0) - 1, 0, 100);
     gains.push('论道扬名', '悟性 +2', '心魔 -1');
     costs.push('对手记住你的锋芒');
   } else if(result === 'draw'){
@@ -245,7 +245,7 @@ function finish(s, d, debate){
   } else {
     d.record.losses += 1;
     if(s.v34) s.v34.insight = Math.min(99, Math.round(num(s.v34.insight, 0) + 1));
-    s.heartDemon = clamp(Math.round(num(s.heartDemon, 0) + 3), 0, 100);
+    s.heartDemon = clamp(num(s.heartDemon, 0) + 3, 0, 100);
     s.standing = s.standing || {};
     s.standing.righteous = Math.round(num(s.standing.righteous, 0) - 2);
     gains.push('失败留下新的思想岔路', '悟性 +1');

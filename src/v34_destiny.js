@@ -736,6 +736,7 @@ function ensureSceneObject(id){
     try {
       const rebuilt = SCENE_FACTORIES[cached._replay.kind](cached._replay);
       if(rebuilt){
+        rebuilt.__generated = true;
         SCENES[id] = rebuilt;
         m._genCache[id] = serializeGeneralScene(rebuilt);
         return rebuilt;
@@ -766,6 +767,7 @@ function currentScene(){
 }
 function materializeGeneralScene(gen){
   if(!gen || !gen.id) return gen;
+  gen.__generated = true;
   SCENES[gen.id] = gen;
   const m = ensureMingTu(state);
   m.active = gen.id;
@@ -773,7 +775,21 @@ function materializeGeneralScene(gen){
   m._genCache[gen.id] = serializeGeneralScene(gen);
   const keys = Object.keys(m._genCache).filter(k => k !== m.active);
   while(Object.keys(m._genCache).length > 12 && keys.length) delete m._genCache[keys.shift()];
+  pruneGeneratedScenes(gen.id);
   return gen;
+}
+function pruneGeneratedScenes(activeId){
+  const m = state && state.mingTu ? state.mingTu : null;
+  const keep = new Set();
+  if(activeId) keep.add(activeId);
+  if(m){
+    if(m.active) keep.add(m.active);
+    if(Array.isArray(m.queue)) m.queue.forEach(id => { if(id) keep.add(id); });
+    if(m._genCache) Object.keys(m._genCache).forEach(id => keep.add(id));
+  }
+  const ids = Object.keys(SCENES).filter(k => (SCENES[k] && SCENES[k].__generated) || k.indexOf('gen_') === 0).filter(k => !keep.has(k));
+  const overflow = ids.length - 48;
+  for(let i = 0; i < overflow; i++) delete SCENES[ids[i]];
 }
 
 function runTrackedChoice(index){
@@ -855,6 +871,9 @@ function runTrackedChoice(index){
   else if(c.next) nextId = c.next;
   state.mingTu.active = (nextId && SCENES[nextId]) ? nextId : null;
   if(nextId && SCENES[nextId]) state.mingTu.queue.unshift(nextId);
+  if(sc.id.indexOf('gen_') === 0 && state.mingTu.active !== sc.id && state.mingTu.queue.indexOf(sc.id) < 0){
+    delete SCENES[sc.id];
+  }
 
   const added = Object.keys(state.unlock40 || {}).filter(k => !beforeUnlock.includes(k));
   const unlockedNow = added.map(k => {

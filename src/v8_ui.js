@@ -463,6 +463,6 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
 else boot();
 
 window.V8UI = {
-  version:'8.0.0', injectPage, injectModal, injectBattle, injectRebirth, openEntry, applyCodexFilter
+  version:'8.0.0', injectPage, injectModal, injectBattle, injectRebirth, openEntry, applyCodexFilter, pageEntries
 };
 })();

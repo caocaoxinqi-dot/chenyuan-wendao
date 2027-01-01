@@ -604,14 +604,16 @@ try {
       const overflow = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) > window.innerWidth + 1;
       const cardOverflow = card ? card.getBoundingClientRect().right > window.innerWidth + 1 : true;
       return {
-        card:!!card, text:card ? card.innerText : '', htmlHasCard:/id="v10StoryCard"/.test(html),
+        card:!!card, text:card ? card.textContent : '', htmlHasCard:/id="v10StoryCard"/.test(html),
         overflow, cardOverflow, mainOverflow:main ? main.scrollWidth > main.clientWidth + 1 : true
       };
     });
     assert(cardRes.card && cardRes.htmlHasCard && /人生剧本/.test(cardRes.text) && /真相碎片/.test(cardRes.text), '命途页嵌入 V10 人生剧本卡片（mingtuHtml 注入，无需改动公共 UI）');
     assert(!cardRes.overflow && !cardRes.cardOverflow && !cardRes.mainOverflow, '390×844 命途页与 V10 卡片无横向溢出');
 
-    // 点击卡片按钮打开面板
+    // 新版首页默认折叠次要资料；先真实展开「人生剧本」，再验证旧入口仍可打开面板。
+    const sagaFold = page.locator('#v10SagaFold');
+    if(await sagaFold.count() && !(await sagaFold.evaluate(el => el.open))) await page.click('#v10SagaFold > summary');
     await page.click('#v10StoryCard [data-v10="openPanel"]');
     await page.waitForTimeout(220);
     const panelRes = await page.evaluate(() => {
@@ -671,7 +673,12 @@ try {
 
   assert(errors.length === 0, `V10 剧情测试 0 pageerror${errors.length ? '：' + errors.join('; ') : ''}`);
 } finally {
-  await game.close();
+  await Promise.race([
+    game.close().catch(() => {}),
+    new Promise(resolve => setTimeout(resolve, 2500))
+  ]);
 }
 
 finish();
+await new Promise(resolve => setTimeout(resolve, 80));
+process.exit(process.exitCode || 0);

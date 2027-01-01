@@ -1,16 +1,14 @@
-import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startServer } from './test-server.mjs';
+import { chromium, CHROME, BROWSER_ENV } from '../tests/v60-helpers.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const shots = path.join(root, 'shots');
+const shots = process.env.UX08_SHOT_DIR ? path.resolve(process.env.UX08_SHOT_DIR) : path.join(root, 'shots');
 fs.mkdirSync(shots, { recursive:true });
 
-const require = createRequire('E:/npm-global/node_modules/playwright/package.json');
-const { chromium } = require('playwright');
-const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+console.log('Browser runtime:', JSON.stringify(BROWSER_ENV));
 const srv = await startServer(root);
 const browser = await chromium.launch({ headless:true, executablePath:CHROME });
 const ctx = await browser.newContext({
@@ -43,8 +41,8 @@ async function snap(name, need, theme) {
       textLength:text.length
     };
   }, { required:need || [], requiredTheme:theme || '' });
-  const file = path.join('shots', name);
-  await page.screenshot({ path:path.join(root, file) });
+  const file = path.relative(root, path.join(shots, name)).replace(/\\/g, '/') || name;
+  await page.screenshot({ path:path.join(shots, name) });
   rows.push({ file, ...info });
   for (const key of need || []) if (!info.keys[key]) missingTexts.push({ file, key });
   if (theme && info.theme !== theme) missingTexts.push({ file, key:'theme=' + theme });
@@ -183,7 +181,7 @@ async function prepRich(seed) {
     V10UI.refresh();
     V10UI.dismissCurtain();
   }, seed);
-  await page.waitForSelector('#v10HomeDeck', { timeout:5000 });
+  await page.waitForSelector('#v10HomeLayout', { timeout:5000 });
   await sleep(220);
 }
 
@@ -208,6 +206,7 @@ async function openPanel(kind, expected) {
 }
 
 let meta = null;
+let failure = null;
 try {
   await page.goto(srv.url + '/index.html', { waitUntil:'load' });
   await page.waitForSelector('#startGame', { timeout:20000 });
@@ -229,12 +228,12 @@ try {
   await page.evaluate(() => document.querySelectorAll('.toast-box,.toast').forEach(el => el.remove()));
   await page.evaluate(() => V10UI.applyTheme('ink', state, true));
   await page.evaluate(() => { V10UI.dismissCurtain(); V10UI.refresh(); V10UI.dismissCurtain(); });
-  await snap('v100-03-home-ink.png', ['顾长风', '万古仙途', '此刻', '下一步', '战力'], 'ink');
+  await snap('v100-03-home-ink.png', ['常用操作', '你要怎么做？'], 'ink');
   await page.evaluate(() => V10UI.applyTheme('star', state, true));
   await page.evaluate(() => V10UI.dismissCurtain());
-  await snap('v100-04-home-star.png', ['顾长风', '万古仙途'], 'star');
+  await snap('v100-04-home-star.png', ['常用操作', '你要怎么做？'], 'star');
   await openPanel('overview', ['诸天总览', '跨系统联动']);
-  await snap('v100-04b-overview-star.png', ['诸天总览', '个真实入口'], 'star');
+  await snap('v100-04b-overview-star.png', ['玩法总览', '全部已发现'], 'star');
   await page.evaluate(() => { if (typeof closeModal === 'function') closeModal(); });
   await openPanel('combat', ['一剑开天', '赤霄剑傀']);
   await snap('v100-04c-combat-star.png', ['一剑开天', '赤霄剑傀'], 'star');
@@ -247,14 +246,14 @@ try {
   await page.evaluate(() => { if (typeof closeModal === 'function') closeModal(); });
   await page.evaluate(() => V10UI.applyTheme('crimson', state, true));
   await page.evaluate(() => V10UI.dismissCurtain());
-  await snap('v100-05-home-crimson.png', ['顾长风', '万古仙途'], 'crimson');
+  await snap('v100-05-home-crimson.png', ['常用操作', '你要怎么做？'], 'crimson');
   await openPanel('overview', ['诸天总览', '跨系统联动']);
-  await snap('v100-05b-overview-crimson.png', ['诸天总览', '个真实入口'], 'crimson');
+  await snap('v100-05b-overview-crimson.png', ['玩法总览', '全部已发现'], 'crimson');
   await page.evaluate(() => { if (typeof closeModal === 'function') closeModal(); });
   await page.evaluate(() => V10UI.applyTheme('ink', state, true));
 
   await openPanel('overview', ['诸天总览', '跨系统联动', '资源账本']);
-  await snap('v100-06-overview.png', ['诸天总览', '个真实入口', '吐纳修炼']);
+  await snap('v100-06-overview.png', ['玩法总览', '最近使用', '当前能做', '全部已发现', '常用功能']);
   await openPanel('appearance', ['法相与外观', '婴幼', '飞升']);
   await snap('v100-07-appearance.png', ['法相与外观', '称号', '3 / 7']);
   await openPanel('achievements', ['成就图鉴', '岁月', '修行']);
@@ -276,9 +275,9 @@ try {
     V10UI.refresh();
   });
   await sleep(180);
-  await snap('v100-13-desktop-home.png', ['顾长风', '万古仙途']);
+  await snap('v100-13-desktop-home.png', ['顾长风', '角色状态', '常用操作']);
   await openPanel('overview', ['诸天总览', '跨系统联动']);
-  await snap('v100-14-desktop-overview.png', ['诸天总览', '个真实入口']);
+  await snap('v100-14-desktop-overview.png', ['玩法总览', '全部已发现', '常用功能']);
 
   const report = {
     version:meta && meta.version,
@@ -298,9 +297,14 @@ try {
   if (report.overflowX) throw new Error('截图流程出现横向溢出');
   if (missingTexts.length) throw new Error('截图缺少关键文案：' + JSON.stringify(missingTexts.slice(0, 8)));
   if (rows.length < 14) throw new Error('截图数量不足');
-  console.log(`V100 screenshots passed: ${rows.length} shots, 0 overflow, 0 pageerror`);
+} catch (error) {
+  failure = error;
 } finally {
-  await ctx.close();
-  await browser.close();
+  await Promise.race([ctx.close().catch(() => {}), sleep(1800)]);
+  await Promise.race([browser.close().catch(() => {}), sleep(1800)]);
   srv.server.close();
 }
+if (failure) throw failure;
+console.log(`V100 screenshots passed: ${rows.length} shots, 0 overflow, 0 pageerror`);
+await sleep(80);
+process.exit(0);

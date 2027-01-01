@@ -147,14 +147,18 @@ try {
       const deck = document.getElementById('v10HomeDeck');
       const nowbar = document.getElementById('v10NowBar');
       const dock = document.getElementById('v10Dock');
+      const actionMount = document.getElementById('v10ActionsMount');
       const nowbarRect = nowbar ? nowbar.getBoundingClientRect() : null;
       const diffBtns = [...document.querySelectorAll('[data-v10diff]')].map(b => b.getAttribute('data-v10diff'));
       return {
         created:!!state.created, age:state.ageMonths, mortalV4:!!state.mortalV4,
-        deck:!!deck, deckText:deck ? deck.innerText.slice(0, 300) : '',
+        deck:!!deck, deckText:deck ? (deck.textContent || '').slice(0, 300) : '',
         nowbar:!!nowbar, nowbarTop:nowbarRect ? Math.round(nowbarRect.top) : -1,
         nowbarText:nowbar ? nowbar.innerText.slice(0, 240) : '',
+        nowbarCultivate:nowbar ? nowbar.querySelectorAll('[data-v10ui="cultivate"]').length : -1,
         dock:!!dock, dockButtons:dock ? dock.querySelectorAll('button').length : 0,
+        dockInMount:!!(dock && actionMount && dock.parentElement === actionMount),
+        dockActions:dock ? [...dock.querySelectorAll('button[data-v10ui]')].map(b => b.getAttribute('data-v10ui')) : [],
         diffBtns, themeBtn:!!document.getElementById('themeBtn'),
         atmosphere:!!document.getElementById('v10Atmosphere'),
         coreTheme:state.v10Core && state.v10Core.settings.theme,
@@ -162,9 +166,14 @@ try {
       };
     });
     assert(res.created && res.age === 0 && res.mortalV4, '全新人生从 0 岁开始，自由探索模式开启', res);
-    assert(res.deck && res.deckText.length > 30 && /万古仙途|此刻|灵气/.test(res.deckText), '命途首页注入 V10 总览卡（我是谁/在哪/多强/此刻/下一步）');
-    assert(res.nowbar && res.nowbarTop >= 0 && res.nowbarTop < 300 && /此刻/.test(res.nowbarText) && /下一步/.test(res.nowbarText), '首屏正文前显示紧凑的「此刻/下一步」概览栏', res);
-    assert(res.dock && res.dockButtons >= 4, '底栏上方快捷坞提供修炼/推进/诸天/成就 4 个入口');
+    assert(res.deck && res.deckText.length > 30 && /万古仙途|灵气/.test(res.deckText), '命途首页保留真实此世档案与成长状态');
+    assert(res.nowbar && res.nowbarTop >= 0 && res.nowbarTop < 300 && res.nowbarText.length > 12 && res.nowbarCultivate === 0, '首屏正文前显示单行行动提示，不再塞入重复吐纳按钮', res);
+    assert(
+      res.dock && res.dockInMount && res.dockButtons >= 4 &&
+      ['cultivate', 'batch', 'overview', 'achievements'].every(act => res.dockActions.includes(act)),
+      '行内常用操作区挂载吐纳、闭关、玩法总览与成就图鉴四个真实入口',
+      res
+    );
     assert(onboard.diff === 3 && onboard.themeBtn && onboard.atmosphere && res.themeBtn && res.atmosphere, '创角注入三难度选择，主题按钮与动态场景层已挂载');
     assert(res.mainText > 100, '首屏非空白');
   }
@@ -660,7 +669,7 @@ try {
       await page.setViewportSize(vp);
       const res = await page.evaluate(() => {
         state = window.__v10Rich('v10-vp');
-        currentTab = 'mingtu'; closeModal(); renderGame(); V10UI.refresh();
+        currentTab = 'mingtu'; closeModal(); renderGame(); V10UI.refresh(); V10UI.injectPage();
         const main = document.getElementById('appMain');
         const deck = document.getElementById('v10HomeDeck');
         const dock = document.getElementById('v10Dock');
@@ -679,22 +688,101 @@ try {
         if (closeBtn) closeBtn.click();
         const closed = !document.querySelector('#modalRoot .modal-body[data-v10panel]');
         if (!closed && typeof closeModal === 'function') closeModal();
+        const ownHit = (button, x, y) => {
+          const element = document.elementFromPoint(x, y);
+          return !!(element && element.closest('button') === button);
+        };
+        const choices = [...document.querySelectorAll('[data-v4="chooseScene"]')];
+        const choiceInfo = choices.map(button => {
+          const rect = button.getBoundingClientRect();
+          const left = Math.max(0, rect.left + 8);
+          const right = Math.min(window.innerWidth - 1, rect.right - 8);
+          const top = Math.max(0, rect.top + 4);
+          const bottom = Math.min(window.innerHeight - 1, rect.bottom - 4);
+          const middleX = (left + right) / 2;
+          const middleY = (top + bottom) / 2;
+          return {
+            fullyInside:rect.top >= 0 && rect.bottom <= window.innerHeight && rect.left >= 0 && rect.right <= window.innerWidth,
+            ownHits:ownHit(button, middleX, middleY) && ownHit(button, middleX, top) &&
+              ownHit(button, middleX, bottom) && ownHit(button, left, middleY) && ownHit(button, right, middleY)
+          };
+        });
+        const bottomNav = document.getElementById('bottomNav');
+        const navPosition = bottomNav ? getComputedStyle(bottomNav).position : '';
+        const navIds = document.querySelectorAll('#bottomNav').length;
+        const currentDock = document.getElementById('v10Dock');
+        const actionMount = document.getElementById('v10ActionsMount');
+        const fixedMainNavs = [...document.querySelectorAll('body *')].filter(element => {
+          if(!element.querySelector || !element.querySelector('[data-nav]')) return false;
+          const style = getComputedStyle(element);
+          const rect = element.getBoundingClientRect();
+          return (style.position === 'fixed' || style.position === 'sticky') &&
+            rect.height > 20 && rect.width > window.innerWidth * 0.6;
+        }).length;
         return {
           overflow, small, opened, modalOk, closed,
           deck:!!deck, dock:!!dock,
-          dockAboveNav:!!(dockRect && navRect && dockRect.bottom <= navRect.top + 2),
+          dockInMount:!!(currentDock && actionMount && currentDock.parentElement === actionMount),
           navVisible:!!(navRect && navRect.height > 20),
+          navPosition, navIds, fixedMainNavs,
+          firstComplete:choiceInfo.some(row => row.fullyInside && row.ownHits),
+          choiceCount:choiceInfo.length,
           textLen:(main && main.innerText || '').length,
           firstChoiceTop:(() => { const c = [...document.querySelectorAll('[data-v4="chooseScene"]')]; return c.length ? Math.round(Math.max(...c.map(x => x.getBoundingClientRect().top))) : -1; })()
         };
       });
       assert(!res.overflow, `${vp.width}×${vp.height} 无横向溢出`, res);
-      assert(res.textLen > 100 && res.deck && res.dock && res.navVisible && res.dockAboveNav, `${vp.width}×${vp.height} 首屏非空、总览与快捷坞可见且位于底栏上方`, res);
+      assert(
+        res.textLen > 100 && res.deck && res.dock && res.dockInMount && res.navVisible && res.firstComplete,
+        `${vp.width}×${vp.height} 首屏非空、操作区行内可见，且至少一个完整选择中心与内边缘可命中`,
+        res
+      );
       assert(res.small === 0, `${vp.width}×${vp.height} 快捷坞与总览按钮均不小于 28px`, res.small);
+      assert(
+        res.navIds <= 1 && res.fixedMainNavs <= 1 && (res.navPosition !== 'fixed' || res.fixedMainNavs === 1),
+        `${vp.width}×${vp.height} 主内容底部最多一条固定主导航，无重复导航`,
+        res
+      );
       assert(res.opened && res.modalOk && res.closed, `${vp.width}×${vp.height} 公共面板可打开、内容可读、可点击关闭`, res);
-      if (vp.width === 390 && vp.height === 844) {
-        assert(res.firstChoiceTop >= 0 && res.firstChoiceTop < 844, `390×844 首屏主要选择仍可见（最末 ${res.firstChoiceTop}px）`, res.firstChoiceTop);
+      const count = await page.locator('[data-v4="chooseScene"]').count();
+      const scrollable = [];
+      for (let index = 0; index < count; index++) {
+        await page.evaluate(i => {
+          const choice = document.querySelectorAll('[data-v4="chooseScene"]')[i];
+          if (choice) choice.scrollIntoView({ block:'center', inline:'nearest' });
+        }, index);
+        await page.waitForTimeout(90);
+        scrollable.push(await page.evaluate(i => {
+          const button = document.querySelectorAll('[data-v4="chooseScene"]')[i];
+          if (!button) return { ok:false, reason:'missing' };
+          const rect = button.getBoundingClientRect();
+          const left = Math.max(0, rect.left + 8);
+          const right = Math.min(window.innerWidth - 1, rect.right - 8);
+          const top = Math.max(0, rect.top + 4);
+          const bottom = Math.min(window.innerHeight - 1, rect.bottom - 4);
+          const middleX = (left + right) / 2;
+          const middleY = (top + bottom) / 2;
+          const own = (x, y) => {
+            const element = document.elementFromPoint(x, y);
+            return !!(element && element.closest('button') === button);
+          };
+          return {
+            ok:rect.top >= 0 && rect.bottom <= window.innerHeight && rect.left >= 0 && rect.right <= window.innerWidth &&
+              own(middleX, middleY) && own(middleX, top) && own(middleX, bottom) &&
+              own(left, middleY) && own(right, middleY),
+            rect:{ top:Math.round(rect.top), bottom:Math.round(rect.bottom) }
+          };
+        }, index));
       }
+      assert(
+        count > 0 && scrollable.every(row => row.ok),
+        `${vp.width}×${vp.height} 每个选择都能完整滚入视口，中心与内边缘最近按钮均为自身`,
+        scrollable
+      );
+      await page.evaluate(() => {
+        const main = document.getElementById('appMain');
+        if (main) main.scrollTop = 0;
+      });
     }
     await page.setViewportSize({ width:390, height:844 });
   }
@@ -744,6 +832,11 @@ try {
 } catch (err) {
   assert(false, '验收脚本执行未抛出未预期异常', String(err && err.stack || err));
 } finally {
-  await game.close();
+  await Promise.race([
+    game.close().catch(() => {}),
+    new Promise(resolve => setTimeout(resolve, 2500))
+  ]);
   finish();
+  await new Promise(resolve => setTimeout(resolve, 80));
+  process.exit(process.exitCode || 0);
 }

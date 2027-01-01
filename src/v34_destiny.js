@@ -655,6 +655,95 @@ function ensureMingTu(s){
   return m;
 }
 
+const SCENE_COUNT_VERSION = 1;
+let choiceResolutionBusy = false;
+
+function sceneLifeKey(s){
+  const story = s && s.v55Story && typeof s.v55Story === 'object' ? s.v55Story : {};
+  return [
+    Math.max(0, Math.round(Number(s && s.reincarnations) || 0)),
+    Math.max(1, Math.round(Number(s && s.generation) || 1)),
+    Math.max(0, Math.round(Number(story.startedAt) || 0)),
+    String((s && s.lifeSeed) || '')
+  ].join('|');
+}
+
+function isLifeBoundaryEntry(entry){
+  if(!entry || typeof entry !== 'object') return false;
+  if(entry.type === 'rebirth' || entry.type === 'inherit' || entry.type === 'mig') return true;
+  return entry.type === 'life' && /^人生剧本\s*·/.test(String(entry.title || ''));
+}
+
+function recoverSceneCount(s, m, lifeKey){
+  const book = Array.isArray(m && m.book) ? m.book : [];
+  let count = 0;
+  let hasBoundary = false;
+  for(const entry of book){
+    if(isLifeBoundaryEntry(entry)){ hasBoundary = true; break; }
+    if(entry && entry.type === 'scene') count++;
+  }
+  if(!hasBoundary){
+    const startedAt = Math.max(0, Math.round(Number(s && s.v55Story && s.v55Story.startedAt) || 0));
+    let provable = 0;
+    for(const entry of book){
+      if(!entry || entry.type !== 'scene') continue;
+      if(entry.lifeKey === lifeKey) provable++;
+      else if(!entry.lifeKey && startedAt > 0 && Number(entry.month) > startedAt) provable++;
+    }
+    count = provable;
+  }
+  let v10SagaChoices = 0;
+  try { v10SagaChoices = Math.max(0, Math.round(Number(s && s.v10Story && s.v10Story.stats && s.v10Story.stats.choices) || 0)); } catch(_){}
+  return {
+    count:Math.max(count, v10SagaChoices),
+    hasBoundary,
+    v10SagaChoices,
+    limit:'旧档只按本世手札 scene 记录与 V10 剧情线分项计数保守恢复；已被 200 条上限截断且无独立计数的历史无法补全'
+  };
+}
+
+function ensureSceneChoiceState(s, m){
+  const lifeKey = sceneLifeKey(s);
+  const saved = m.sceneChoice && typeof m.sceneChoice === 'object' ? m.sceneChoice : null;
+  if(saved && Number(saved.version) === SCENE_COUNT_VERSION && typeof saved.lifeKey === 'string'){
+    if(saved.lifeKey !== lifeKey){
+      m.sceneChoice = {
+        version:SCENE_COUNT_VERSION, lifeKey, count:0, recovered:false,
+        updatedAt:Math.max(1, Math.round(Number(s && s.worldMonths) || 1))
+      };
+    } else {
+      saved.count = Math.max(0, Math.round(Number(saved.count) || 0));
+    }
+    return m.sceneChoice;
+  }
+  const recovered = recoverSceneCount(s, m, lifeKey);
+  m.sceneChoice = {
+    version:SCENE_COUNT_VERSION,
+    lifeKey,
+    count:recovered.count,
+    recovered:true,
+    recoveredAt:Math.max(1, Math.round(Number(s && s.worldMonths) || 1)),
+    recoverySource:'book-scene+v10-saga-lower-bound',
+    recoveryLimit:recovered.limit
+  };
+  return m.sceneChoice;
+}
+
+function sceneCount(s){
+  s = s || state;
+  if(!s || typeof s !== 'object') return 0;
+  const m = ensureMingTu(s);
+  return ensureSceneChoiceState(s, m).count;
+}
+
+function bumpSceneCount(s){
+  const m = ensureMingTu(s);
+  const counter = ensureSceneChoiceState(s, m);
+  counter.count = Math.max(0, Math.round(Number(counter.count) || 0)) + 1;
+  counter.updatedAt = Math.max(1, Math.round(Number(s && s.worldMonths) || 1));
+  return counter.count;
+}
+
 function sceneAvailable(id, s){
   s = s || state;
   const sc = SCENES[id];
@@ -765,6 +854,11 @@ function currentScene(){
   if(nextId === '__general_event__' && V3.mingtuGeneralScene) return materializeGeneralScene(V3.mingtuGeneralScene());
   return null;
 }
+function peekCurrentScene(s){
+  s = s || state;
+  if(!s || !s.mingTu || !s.mingTu.active || s.mingTu.active === '__general_event__') return null;
+  return SCENES[s.mingTu.active] || null;
+}
 function materializeGeneralScene(gen){
   if(!gen || !gen.id) return gen;
   gen.__generated = true;
@@ -792,7 +886,7 @@ function pruneGeneratedScenes(activeId){
   for(let i = 0; i < overflow; i++) delete SCENES[ids[i]];
 }
 
-function runTrackedChoice(index){
+function runTrackedChoiceNow(index){
   const sc = currentScene();
   if(!sc) return {ok:false, text:'当前没有正在发生的剧情岔路。'};
   const opts = (sc.choices || []).filter(c => !c.when || c.when(state));
@@ -851,6 +945,7 @@ function runTrackedChoice(index){
   if(res.passAway){
     state.mingTu.lastResult = {title:sc.title, choice:c.label, text:res.text, gains, months:0};
     checkV4Lifespan(true);
+    bumpSceneCount(state);
     saveState();
     return {ok:true, passAway:true, result:state.mingTu.lastResult};
   }
@@ -889,9 +984,17 @@ function runTrackedChoice(index){
     unlockedNow,
     nextId
   };
+  bumpSceneCount(state);
   saveState();
   checkV4Lifespan();
   return {ok:true, result:state.mingTu.lastResult};
+}
+
+function runTrackedChoice(index){
+  if(choiceResolutionBusy) return {ok:false, text:'上一段选择仍在结算，请稍候。'};
+  choiceResolutionBusy = true;
+  try { return runTrackedChoiceNow(index); }
+  finally { choiceResolutionBusy = false; }
 }
 
 /* 大限落幕：延寿、境界突破可解死劫；死则开启传承/转世 */
@@ -1003,7 +1106,7 @@ if(typeof _advanceWorldTimeV34 === 'function'){
 V3.destiny = {
   FEATURE_DEFS, SCENES, GENERAL_POOL, STORY_NPC_PRESETS,
   baseLifespanYears, lifeMaxYears, effectiveLifeMax, ageYears, remainYears, effectiveRemainYears, isEternalLife,
-  ensureMingTu, currentScene, chooseCurrentBranch: runTrackedChoice,
+  ensureMingTu, currentScene, peekCurrentScene, sceneCount, chooseCurrentBranch: runTrackedChoice,
   isUnlocked, unlockFeature, ensureStoryNpc, pushBookEntry, checkV4Lifespan, registerSceneFactory,
   passMonths, materializeGeneralScene, immortalCycleYears, sceneAvailable
 };

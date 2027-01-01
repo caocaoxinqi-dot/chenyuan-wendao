@@ -116,6 +116,23 @@ function onPlotResolved(s, tplId, idx, gains, costs){
   if(C) C.emit(s, 'plot:resolved', { tplId, idx, gains:arr(gains), costs:arr(costs) }, { source:'plot', log:false });
 }
 
+const V9_ENTRY_LABELS = { fate:'天命', sect:'宗门大比', auction:'诸天拍卖', arena:'天骄榜', crew:'人物班底', secret:'诸天秘境', hype:'爽点连击' };
+const V9_ENTRY_DESCS = {
+  fate:'天命 · 查看本月任务',
+  sect:'宗门大比 · 查看本月比试',
+  auction:'诸天拍卖 · 查看在拍藏品',
+  arena:'天骄榜 · 查看榜上名次',
+  crew:'人物班底 · 查看班底近况',
+  secret:'诸天秘境 · 查看秘境行踪',
+  hype:'爽点连击 · 查看连击与震惊值'
+};
+const V8_ENTRY_DESCS = {
+  objectives:'目标板 · 查看当前目标',
+  build:'构筑 · 查看当前构筑',
+  bonds:'人物网 · 查看人物往来',
+  codex:'图鉴 · 查看已见图鉴',
+  legacy:'轮回账 · 查看前世账本'
+};
 function entryList(s){
   s = stateNow(s);
   if(!s || !s.created) return [];
@@ -131,25 +148,45 @@ function entryList(s){
     out.push({ id, api:row.apiName, label:row.label, group:row.group, desc:row.desc, source:'v10' });
   });
   if(window.V9UI && typeof V9UI.entryRows === 'function'){
-    const labels = { fate:'天命', sect:'宗门大比', auction:'诸天拍卖', arena:'天骄榜', crew:'人物班底', secret:'诸天秘境', hype:'爽点连击' };
     try {
       arr(V9UI.entryRows(s)).forEach(row => {
         const id = 'v9:' + row[0];
         if(seen.has(id)) return;
         seen.add(id);
-        out.push({ id, api:row[2], key:row[0], label:labels[row[0]] || row[1], group:row[0] === 'fate' || row[0] === 'hype' ? '命途' : '天下', desc:'旧版已发现玩法', source:'v9' });
+        out.push({ id, api:row[2], key:row[0], label:V9_ENTRY_LABELS[row[0]] || row[1], group:row[0] === 'fate' || row[0] === 'hype' ? '命途' : '天下', desc:V9_ENTRY_DESCS[row[0]] || (String(row[1] || '玩法') + ' · 查看'), source:'v9' });
       });
     } catch(err){ C.pushError(s, err, 'entries:v9'); }
   }
-  try {
-    document.querySelectorAll('#v8EntryStrip [data-v8open]').forEach(el => {
-      const key = el.getAttribute('data-v8open') || '';
-      const id = 'v8:' + key;
-      if(!key || seen.has(id)) return;
-      seen.add(id);
-      out.push({ id, api:'V8UI', key, label:String(el.textContent || key).trim(), group:'诸天', desc:'旧版已发现玩法', source:'v8' });
-    });
-  } catch(_){}
+  let v8FromPage = false;
+  if(window.V8UI && typeof V8UI.pageEntries === 'function'){
+    try {
+      const rows = V8UI.pageEntries(s);
+      if(Array.isArray(rows)){
+        v8FromPage = true;
+        rows.forEach(row => {
+          const key = row && row[0] ? String(row[0]) : '';
+          if(!key) return;
+          const id = 'v8:' + key;
+          if(seen.has(id)) return;
+          seen.add(id);
+          const label = String((row && row[1]) || key);
+          out.push({ id, api:'V8UI', key, label, group:'诸天', desc:V8_ENTRY_DESCS[key] || (label + ' · 查看'), source:'v8' });
+        });
+      }
+    } catch(err){ C.pushError(s, err, 'entries:v8'); }
+  }
+  if(!v8FromPage){
+    try {
+      document.querySelectorAll('#v8EntryStrip [data-v8open]').forEach(el => {
+        const key = el.getAttribute('data-v8open') || '';
+        const id = 'v8:' + key;
+        if(!key || seen.has(id)) return;
+        seen.add(id);
+        const label = String(el.textContent || key).trim();
+        out.push({ id, api:'V8UI', key, label, group:'诸天', desc:V8_ENTRY_DESCS[key] || (label + ' · 查看'), source:'v8' });
+      });
+    } catch(_){ /* DOM fallback unavailable in non-browser contexts */ }
+  }
   return out;
 }
 function openEntry(s, id){

@@ -30,5 +30,25 @@
   {
     "file": "style-8-v10.css",
     "id": "v10Styles"
+  },
+  {
+    "file": "ux-story.css",
+    "id": "uxStoryStyles"
+  },
+  {
+    "file": "ux-actions.css",
+    "id": "uxActionsStyles"
+  },
+  {
+    "file": "ux-time.css",
+    "id": "uxTimeStyles"
+  },
+  {
+    "file": "ux-directory.css",
+    "id": "uxDirectoryStyles"
+  },
+  {
+    "file": "ux-achievements.css",
+    "id": "uxAchievementsStyles"
   }
 ]

@@ -1,0 +1,44 @@
+/* UX-04 剧情选择与结算反馈 · 独立样式（由 build.mjs 经 manifest 装配） */
+.v4-scene-kicker{display:flex;align-items:center;gap:8px;font-size:11.5px;color:#a83a2c;letter-spacing:1px;margin:0 0 2px;}
+.v4-scene-kicker .v4-scene-seq{background:#f8eae6;border:1px solid #ecd0c8;border-radius:99px;padding:1px 9px;font-weight:600;}
+.v4-scene-title.v4-scroll-title{margin-top:6px;}
+.v4-prose .v4-scene-sub{font-size:12.5px;color:#9a8f7d;margin:-4px 0 10px;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;}
+.v4-prose-sep{height:1px;background:linear-gradient(90deg,transparent,#e7e0d2,transparent);margin:10px 0;}
+
+/* 岔路：行动优先，再收益/代价/耗时，三项等权 */
+.v4-choice{display:block;width:100%;text-align:left;background:#fffdf9;border:1px solid #dfd5c3;border-radius:12px;padding:12px 13px 11px;margin-bottom:9px;cursor:pointer;color:#2b2620;transition:background .15s,transform .1s,border-color .15s;box-shadow:0 1px 3px rgba(80,60,30,.03);}
+.v4-choice:hover{border-color:#c9b393;background:#fffcf5;}
+.v4-choice:active{transform:scale(.988);background:#f9f4e8;}
+.v4-choice:disabled{opacity:.5;cursor:not-allowed;background:#f6f3ec;}
+.v4-choice-top{display:flex;align-items:flex-start;gap:9px;}
+.v4-choice-dot{flex:0 0 19px;height:19px;border-radius:50%;border:1.5px solid #c5b8a5;margin-top:2px;display:flex;align-items:center;justify-content:center;font-size:11px;color:#a83a2c;font-family:serif;font-weight:700;}
+.v4-choice-label{font-size:14.5px;font-weight:600;line-height:1.5;color:#2a241d;flex:1;}
+.v4-choice-meta{margin:5px 0 0 28px;display:flex;flex-wrap:wrap;gap:4px 6px;}
+.v4-choice-chip{font-size:11px;line-height:1.35;padding:2px 7px;border-radius:99px;background:#f3efe6;border:1px solid #e7e0d2;color:#6f6558;white-space:nowrap;}
+.v4-choice-chip.gain{background:#eef6ef;border-color:#d6e6d6;color:#4b6b4b;}
+.v4-choice-chip.cost{background:#f8eee8;border-color:#ecd9c8;color:#8a5a3c;}
+.v4-choice-chip.time{background:#f1eee8;border-color:#e0dbc8;color:#7a7263;}
+.v4-choice-note{margin:4px 0 0 28px;font-size:11.5px;color:#9a4a3c;font-weight:600;}
+.v4-choice-sub-full{margin:4px 0 0 28px;font-size:12px;color:#7b7062;line-height:1.55;font-family:"Songti SC","STSong","SimSun",serif;}
+
+/* 结果页：做了什么 / 过了多久 / 得失 / 新去处，继续这段人生醒目 */
+.v4-result-summary{background:linear-gradient(135deg,#fffdf8,#f8f3e9);border:1px solid #e7e0d2;border-radius:13px;padding:11px 13px;margin-bottom:12px;}
+.v4-result-line{display:flex;gap:8px;font-size:13px;line-height:1.6;margin:3px 0;color:#3d362e;}
+.v4-result-line .k{flex:0 0 62px;color:#9a8f7d;font-weight:600;}
+.v4-result-line .v{flex:1;font-family:"Songti SC","STSong","SimSun",serif;}
+.v4-result-actions{display:flex;flex-direction:column;gap:8px;margin-top:14px;}
+.v4-result-actions .btn{width:100%;}
+.v4-result-actions .btn.continue{min-height:50px;font-size:15px;font-weight:700;}
+
+/* 手札与剧本折叠，保留注入锚点 */
+.v4-mini-card details{border-radius:10px;}
+.v4-mini-card summary{list-style:none;}
+.v4-mini-card summary::-webkit-details-marker{display:none;}
+.v4-book-summary{font-size:12px;font-weight:600;color:#5d5346;}
+.v4-book-entry{border-left:2px solid #dfd4c1;padding:2px 0 6px 9px;margin-bottom:4px;}
+.v4-book-entry .t{font-size:11px;color:#968a78;}
+.v4-book-entry .c{font-size:12.5px;font-weight:600;margin:1px 0;color:#3b332a;}
+.v4-book-entry .s{font-size:11.5px;color:#7b7062;line-height:1.55;}
+
+/* 跳转签不得盖住选项 */
+.v4-jump-choices{position:fixed;right:14px;bottom:calc(82px + env(safe-area-inset-bottom));z-index:13;max-width:calc(100vw - 28px);text-align:center;background:linear-gradient(135deg,#b34233,#962d20);color:#fffaf0;border:1px solid rgba(255,235,210,.35);border-radius:99px;padding:9px 15px;font-size:13px;font-weight:700;box-shadow:0 6px 20px rgba(168,58,44,.34);letter-spacing:.6px;display:none;cursor:pointer;animation:v4FloatIn .25s ease-out;}

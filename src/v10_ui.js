@@ -37,8 +37,8 @@ const CURTAIN_DEFS = {
   death: { glyph:'终', title:'此生落幕', line:'尘归尘，土归土，故事仍在流传。' }
 };
 const PANEL_TITLES = {
-  overview:'诸天总览', batch:'批量推进', batchResult:'岁月小结', achievements:'成就图鉴',
-  links:'跨系统联动', ledger:'资源账本', timeline:'人生时间轴', codex:'修仙百科',
+  overview:'玩法总览', batch:'闭关过月', batchResult:'闭关小结', achievements:'成就图鉴',
+  links:'机缘详情', ledger:'资源账本', timeline:'人生时间轴', codex:'修仙百科',
   saves:'多存档槽', diagnostics:'诊断与修复', appearance:'法相与外观'
 };
 
@@ -51,12 +51,15 @@ let pendingDeleteId = '';
 let audioCtx = null;
 let uiReady = false;
 let lastToastAt = 0;
+let lastFocus = null;
+const foldOpen = Object.create(null);
 const seen = { ready:false, realm:-1, layer:0, sectCreated:false, sectRank:0, dead:false, reinc:0, crew:0, secret:0, forge:0, talents:0, ascended:false };
 const fx = { canvas:null, ctx:null, raf:0, particles:[], seed:'', w:0, h:0, last:0, running:false, color:'#e7c97a' };
 
 function stateNow(){ try { return typeof state !== 'undefined' ? state : (window.state || null); } catch(_) { return window.state || null; } }
 function core(){ return window.V10Core || null; }
 function wire(){ return window.V10Wire || null; }
+function ux(){ return window.CYUX && typeof window.CYUX === 'object' ? window.CYUX : null; }
 function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, function(ch){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[ch]; }); }
 function num(v, fallback){ const n = Number(v); return Number.isFinite(n) ? n : (fallback === undefined ? 0 : fallback); }
 function clamp(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
@@ -597,19 +600,46 @@ function currentSceneInfo(s){
   } catch(_){}
   return { title:'风平浪静', done:false };
 }
+function guideText(s){
+  try {
+    const C = core();
+    if(C && s && s.created && C.ensure(s).settings.onboarding === false) return '';
+    const G = ux() && ux().guide;
+    if(!G || typeof G.text !== 'function') return '';
+    const text = G.text(s);
+    return typeof text === 'string' ? text.trim().slice(0, 140) : '';
+  } catch(_){ return ''; }
+}
 function advice(s){
+  const guided = guideText(s);
+  if(guided) return guided;
   if(s.mortalDead) return '此生已落幕，薪火与轮回仍在等你。';
+  const hasResult = !!(s.mingTu && s.mingTu.lastResult);
+  if(!hasResult){
+    const bookCount = arr(s.mingTu && s.mingTu.book).length;
+    return bookCount ? '读完本折，按自己的心性落笔；下一步由你决定。' : '此刻先读眼前故事，下一步选一条符合心性的路。';
+  }
   const qmax = qiMaxSafe(s), qi = num(s.qi, 0);
   if(qi >= qmax) return '灵气已圆满，可前往修行冲关破境。';
   const heart = num(s.heartDemon, 0);
   if(heart >= 45) return '心魔偏重，宜静心调息或坐忘悟道。';
   const rem = remainYears(s);
   if(rem > 0 && rem < 3) return '余寿不足三年，尽快破境或寻延寿机缘。';
-  let links = [];
-  try { if(wire() && typeof wire().availableLinks === 'function') links = wire().availableLinks(s); } catch(_){}
-  if(links.length) return '有 ' + links.length + ' 条跨系统机缘可以促成。';
-  if(qi / qmax > 0.7) return '灵气将满，继续吐纳或批量推进。';
-  return '继续命途，看下一段因缘引你去往何方。';
+  if(qi / qmax > 0.7) return '灵气将满，可继续吐纳，或打开闭关过月。';
+  return '先看本折的实际变化，再继续这段人生。';
+}
+function uxHelper(s){
+  return Object.freeze({
+    esc:esc,
+    fmtNum:fmtNum,
+    qiMax:qiMaxSafe,
+    remainYears:remainYears,
+    realmName:realmName,
+    ageLabel:ageLabel,
+    locName:locName,
+    dateLabel:dateLabel,
+    panelWrap:function(kind, sub, inner){ return panelWrap(kind, sub, inner); }
+  });
 }
 function difficultyName(s){
   try { const C = core(); if(C){ const p = C.difficultyParams(s); if(p && p.name) return p.name; } } catch(_){}
@@ -622,41 +652,27 @@ function deckHtml(s){
   const C = core();
   if(!C) return '';
   const c = C.ensure(s);
-  const st = c.settings;
   const lbl = avatarLabel(s);
   const title = titleOf(s, c);
   const stats = statsSafe(s);
   const qmax = qiMaxSafe(s), qi = num(s.qi, 0), pct = clamp(qi / qmax * 100, 0, 100);
   const rem = remainYears(s);
-  const scene = currentSceneInfo(s);
   const unlocked = Object.keys(c.achievements || {}).length;
-  let entries = [], links = [], modCount = 0;
-  try { if(wire()){ entries = wire().entries(s); links = wire().availableLinks(s); } } catch(_){}
+  let links = [], modCount = 0;
+  try { if(wire()) links = wire().availableLinks(s); } catch(_){ void 0; }
   try { modCount = C.modules(false, s).length; } catch(_){}
   const collected = Object.keys(obj(c.ui.appearance.collected)).length;
   const remTxt = rem >= 90 ? '寿元绵长' : '余寿 ' + Math.max(0, Math.round(rem * 10) / 10) + ' 年';
   const tagsHtml = lbl.tags.map(function(t){ return '<i>' + esc(t) + '</i>'; }).join('');
-  const miniEntries = entries.slice(0, 8).map(function(r){
-    return '<button type="button" class="v10-mini-entry" data-v10ui="entry" data-id="' + esc(r.id) + '">' + esc(r.label) + '</button>';
-  }).join('');
-  const opps = links.slice(0, 2).map(function(l){
-    return '<div class="v10-opp"><div class="v10-opp-copy"><b>' + esc(l.name) + '</b><span>' + esc(l.from) + ' → ' + esc(l.to) + ' · ' + esc(String(l.desc || '').slice(0, 40)) + '</span></div><button type="button" class="v10-btn sm" data-v10ui="linkRun" data-id="' + esc(l.id) + '">促成</button></div>';
-  }).join('');
   return '<section id="v10HomeDeck" class="v10-deck" aria-label="此世总览">' +
     '<div class="v10-hero">' +
       '<div class="v10-hero-main">' +
-        '<div class="v10-kicker"><span>万古仙途</span><span class="v10-diff-chip">' + esc(difficultyName(s)) + '</span></div>' +
+        '<div class="v10-kicker"><span>此世档案</span><span class="v10-diff-chip">' + esc(difficultyName(s)) + '</span></div>' +
         '<h2 class="v10-hero-name">' + esc(s.name || '无名修士') + (title ? '<small class="v10-title-chip">' + esc(title) + '</small>' : '') + '</h2>' +
         '<div class="v10-hero-realm">' + esc(realmName(s)) + '</div>' +
         '<div class="v10-hero-meta"><span>' + esc(locName(s)) + '</span><span>' + esc(ageLabel(s)) + '</span><span>' + esc(remTxt) + '</span></div>' +
         '<div class="v10-qi-line"><div class="v10-qi-bar"><i style="width:' + pct.toFixed(1) + '%"></i></div><span>灵气 ' + pct.toFixed(0) + '%</span></div>' +
         '<div class="v10-power-row"><span>战力 <b>' + esc(fmtNum(stats.power)) + '</b></span><span>灵石 <b>' + esc(fmtNum(s.stones)) + '</b></span><span>心魔 <b>' + esc(num(s.heartDemon, 0)) + '</b></span><span>成就 <b>' + unlocked + '/200</b></span></div>' +
-        '<div class="v10-now"><b>此刻</b><span>' + esc(scene.title) + '</span><em>' + esc(advice(s)) + '</em></div>' +
-        '<div class="v10-hero-actions">' +
-          '<button type="button" class="v10-btn primary" data-v10ui="cultivate">吐纳修炼</button>' +
-          '<button type="button" class="v10-btn" data-v10ui="batch">批量推进</button>' +
-          '<button type="button" class="v10-btn ghost" data-v10ui="appearance">法相 · ' + esc(lbl.name) + '</button>' +
-        '</div>' +
       '</div>' +
       '<div class="v10-avatar-wrap">' + avatarSvg(s) + '<div class="v10-avatar-tag"><b>' + esc(lbl.name) + '</b>' + tagsHtml + '</div></div>' +
     '</div>' +
@@ -666,76 +682,322 @@ function deckHtml(s){
       '<div><b>' + links.length + '</b><span>可用联动</span></div>' +
       '<div><b>' + collected + '/7</b><span>法相收藏</span></div>' +
     '</div>' +
-    (opps ? '<div class="v10-opps"><div class="v10-opps-head"><b>眼前机缘</b><button type="button" class="v10-link-more" data-v10ui="openPanel" data-panel="links">全部联动 ›</button></div>' + opps + '</div>' : '') +
-    (miniEntries ? '<div class="v10-mini-strip" aria-label="已发现的洞天玩法">' + miniEntries + '</div>' : '') +
   '</section>';
 }
 function nowbarHtml(s){
-  const C = core();
-  if(!C) return '';
-  C.ensure(s);
-  const scene = currentSceneInfo(s);
-  const stats = statsSafe(s);
-  return '<section id="v10NowBar" class="v10-nowbar" aria-label="此刻概览">' +
+  if(!core()) return '';
+  return '<section id="v10NowBar" class="v10-nowbar" aria-label="命途提示">' +
     '<button type="button" class="v10-nowbar-main" data-v10ui="overview">' +
-      '<span class="v10-nowbar-who"><b>' + esc(s.name || '无名修士') + '</b><i>' + esc(realmName(s)) + ' · 战力 ' + esc(fmtNum(stats.power)) + ' · ' + esc(locName(s)) + '</i></span>' +
-      '<span class="v10-nowbar-line"><b>此刻</b>' + esc(scene.title) + '</span>' +
-      '<span class="v10-nowbar-line v10-nowbar-next"><b>下一步</b>' + esc(advice(s)) + '</span>' +
+      '<span class="v10-nowbar-meta">' + esc(ageLabel(s)) + ' · ' + esc(locName(s)) + ' · ' + esc(dateLabel(s)) + '</span>' +
+      '<span class="v10-nowbar-hint">' + esc(advice(s)) + '</span>' +
     '</button>' +
-    '<button type="button" class="v10-nowbar-action" data-v10ui="cultivate" aria-label="一键吐纳修炼">吐纳</button>' +
   '</section>';
 }
-function ensureDock(){
-  let dock = document.getElementById('v10Dock');
-  if(dock) return dock;
-  const shell = document.getElementById('appShell') || document.body;
-  dock = document.createElement('div');
-  dock.id = 'v10Dock';
-  dock.className = 'v10-dock';
-  dock.setAttribute('role', 'toolbar');
-  dock.setAttribute('aria-label', '快捷行动');
-  dock.innerHTML =
-    '<button type="button" class="v10-dock-btn v10-dock-main" data-v10ui="cultivate" aria-label="一键修炼"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3c2.2 2.6 3.4 4.9 3.4 7a3.4 3.4 0 0 1-6.8 0c0-2.1 1.2-4.4 3.4-7Z"/><path d="M5 15c2.4 0 4.4 1 7 3 2.6-2 4.6-3 7-3"/><path d="M4 19c2.7 0 5 1 8 2 3-1 5.3-2 8-2"/></svg><span>修炼</span></button>' +
-    '<button type="button" class="v10-dock-btn" data-v10ui="batch" aria-label="批量推进"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 5h14M5 19h14"/><path d="M7 5c0 5 4 5 5 7-1 2-5 2-5 7M17 5c0 5-4 5-5 7 1 2 5 2 5 7"/></svg><span>推进</span></button>' +
-    '<button type="button" class="v10-dock-btn" data-v10ui="overview" aria-label="诸天总览"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5Z"/></svg><span>诸天</span></button>' +
-    '<button type="button" class="v10-dock-btn" data-v10ui="achievements" aria-label="成就图鉴"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M7 4h10v5a5 5 0 0 1-10 0Z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 14v4M8 20h8"/></svg><span>成就</span></button>';
-  shell.appendChild(dock);
-  return dock;
+function fallbackActionsHtml(s){
+  return '<section id="v10Dock" class="v10-dock v10-dock-inline" role="toolbar" aria-label="常用操作">' +
+    '<div class="v10-actions-head"><b>常用操作</b><span>不打断眼前故事</span></div>' +
+    '<div class="v10-inline-action-grid">' +
+      '<button type="button" class="v10-dock-btn v10-dock-main" data-v10ui="cultivate"><span>吐纳</span><small>积攒修为</small></button>' +
+      '<button type="button" class="v10-dock-btn" data-v10ui="openPanel" data-panel="batch"><span>闭关过月</span><small>推进岁月</small></button>' +
+      '<button type="button" class="v10-dock-btn" data-v10ui="openPanel" data-panel="overview"><span>玩法总览</span><small>查看去处</small></button>' +
+      '<button type="button" class="v10-dock-btn" data-v10ui="openPanel" data-panel="links"><span>机缘详情</span><small>联动因果</small></button>' +
+      '<button type="button" class="v10-dock-btn" data-v10ui="openPanel" data-panel="achievements"><span>成就图鉴</span><small>此世足迹</small></button>' +
+    '</div>' +
+  '</section>';
+}
+function ensureDock(host){
+  if(host) return host.querySelector('#v10Dock');
+  return document.getElementById('v10Dock');
+}
+function renderActions(s, host){
+  if(!host) return;
+  let html = '';
+  const A = ux() && ux().actions;
+  if(A && typeof A.html === 'function'){
+    try {
+      const out = A.html(s, uxHelper(s));
+      if(typeof out === 'string' && out.trim()) html = out;
+    } catch(err){ pushErr(err, 'ux-actions-html'); }
+  }
+  if(!html) html = fallbackActionsHtml(s);
+  host.innerHTML = html;
+  const docks = host.querySelectorAll('#v10Dock');
+  for(let i = 1; i < docks.length; i++){ if(docks[i].parentNode) docks[i].parentNode.removeChild(docks[i]); }
+  if(!host.querySelector('#v10Dock')) host.innerHTML = fallbackActionsHtml(s);
+}
+function syncActions(s, host){
+  try {
+    if(host && !host.querySelector('#v10Dock')) renderActions(s, host);
+  } catch(err){ pushErr(err, 'ux-actions'); }
+  const A = ux() && ux().actions;
+  if(A && typeof A.sync === 'function'){
+    try { A.sync(s); } catch(err){ pushErr(err, 'ux-actions-sync'); }
+  }
 }
 function updateDock(s){
-  const dock = ensureDock();
-  const show = !!(s && s.created && !s.mortalDead);
-  dock.style.display = show ? '' : 'none';
-  document.body.classList.toggle('v10-ingame', show);
+  const shell = document.getElementById('appShell');
+  const stray = shell && shell.querySelector(':scope > #v10Dock');
+  if(stray && stray.parentNode) stray.parentNode.removeChild(stray);
+  document.body.classList.toggle('v10-ingame', !!(s && s.created && !s.mortalDead));
 }
 function updateTopbarSub(s){
   const bs = document.getElementById('brandSub');
   if(!bs) return;
   if(!s || !s.created){ bs.textContent = '一卷凡尘，万古长生'; return; }
-  bs.textContent = String(s.name || '无名修士') + ' · ' + realmName(s) + ' · ' + locName(s);
+  bs.textContent = String(s.name || '无名修士') + ' · ' + realmName(s);
+  bs.setAttribute('title', bs.textContent);
+  bs.style.whiteSpace = 'nowrap';
+  bs.style.overflow = 'hidden';
+  bs.style.textOverflow = 'ellipsis';
+}
+function makeEl(tag, cls, id){
+  const el = document.createElement(tag);
+  if(cls) el.className = cls;
+  if(id) el.id = id;
+  return el;
+}
+function createFold(id, title, desc, cls, contentHtml){
+  const fold = makeEl('details', 'v10-fold ' + (cls || ''), id);
+  fold.setAttribute('data-v10fold', id);
+  if(foldOpen[id] === true) fold.open = true;
+  fold.innerHTML = '<summary><b>' + esc(title) + '</b><span>' + esc(desc || '展开查看') + '</span></summary><div class="v10-fold-body">' + (contentHtml || '') + '</div>';
+  return fold;
+}
+function statusCardHtml(s){
+  const C = core();
+  if(!C) return '';
+  const c = C.ensure(s);
+  const st = statsSafe(s);
+  const qmax = qiMaxSafe(s), qi = num(s.qi, 0), pct = clamp(qi / qmax * 100, 0, 100);
+  const rem = remainYears(s);
+  const title = titleOf(s, c);
+  const collected = Object.keys(obj(c.ui.appearance.collected)).length;
+  return '<section class="v10-status-card" aria-label="角色状态">' +
+    '<div class="v10-status-head"><span>角色状态</span><em>' + esc(difficultyName(s)) + '</em></div>' +
+    '<div class="v10-status-name">' + esc(s.name || '无名修士') + (title ? '<small>' + esc(title) + '</small>' : '') + '</div>' +
+    '<div class="v10-status-meta">' + esc(realmName(s)) + ' · ' + esc(ageLabel(s)) + ' · ' + esc(locName(s)) + '</div>' +
+    '<div class="v10-status-line"><span>灵气</span><div class="v10-status-bar"><i style="width:' + pct.toFixed(1) + '%"></i></div><b>' + pct.toFixed(0) + '%</b></div>' +
+    '<div class="v10-status-grid">' +
+      '<div><b>' + esc(fmtNum(st.power)) + '</b><span>战力</span></div>' +
+      '<div><b>' + esc(fmtNum(s.stones)) + '</b><span>灵石</span></div>' +
+      '<div><b>' + esc(num(s.heartDemon, 0)) + '</b><span>心魔</span></div>' +
+      '<div><b>' + (rem >= 90 ? '绵长' : esc(Math.max(0, Math.round(rem * 10) / 10))) + '</b><span>余寿</span></div>' +
+      '<div><b>' + collected + '/7</b><span>法相</span></div>' +
+      '<div><b>' + esc(dateLabel(s)) + '</b><span>时序</span></div>' +
+    '</div>' +
+  '</section>';
+}
+function avatarFoldHtml(s){
+  const lbl = avatarLabel(s);
+  return '<div class="v10-avatar-fold">' +
+    '<div class="v10-avatar-preview">' + avatarSvg(s, { uid:'v10foldav' }) + '</div>' +
+    '<div class="v10-avatar-copy"><b>' + esc(lbl.name) + '</b><p>' + esc(lbl.desc) + '</p>' +
+      '<div class="v10-avatar-tags">' + (lbl.tags.length ? lbl.tags.map(function(t){ return '<i>' + esc(t) + '</i>'; }).join('') : '<i>凡尘之躯</i>') + '</div>' +
+      '<button type="button" class="v10-btn sm" data-v10ui="appearance">打开法相与外观</button></div>' +
+  '</div>';
+}
+function focusDescriptor(el, holder){
+  if(!el || !holder || !holder.contains(el)) return null;
+  if(el.id) return { id:el.id };
+  const attrs = ['data-v4', 'data-v4act', 'data-v10ui', 'data-panel', 'data-id', 'data-idx', 'data-mode'];
+  const pairs = attrs.map(function(name){ return [name, el.getAttribute(name)]; }).filter(function(pair){ return pair[1] !== null; });
+  if(pairs.length) return { pairs:pairs };
+  const fold = el.closest('[data-v10fold]');
+  if(fold && el.tagName === 'SUMMARY') return { fold:fold.id, summary:true };
+  return null;
+}
+function restoreFocus(desc, holder){
+  if(!desc || !holder) return;
+  let el = null;
+  if(desc.id) el = document.getElementById(desc.id);
+  else if(desc.fold) el = holder.querySelector('[data-v10fold="' + cssEscape(desc.fold) + '"] > summary');
+  else if(desc.pairs){
+    const first = desc.pairs[0];
+    const nodes = holder.querySelectorAll('[' + first[0] + '="' + cssEscape(first[1]) + '"]');
+    for(let i = 0; i < nodes.length; i++){
+      if(desc.pairs.every(function(pair){ return nodes[i].getAttribute(pair[0]) === pair[1]; })){ el = nodes[i]; break; }
+    }
+  }
+  if(el && holder.contains(el)){ try { el.focus({ preventScroll:true }); } catch(_){ try { el.focus(); } catch(__){} } }
+}
+function cssEscape(value){
+  try { if(window.CSS && typeof CSS.escape === 'function') return CSS.escape(String(value)); } catch(_){}
+  return String(value).replace(/["\\]/g, '\\$&');
+}
+function restoreHomeDom(holder){
+  const shell = holder.querySelector('[data-v10ux-shell="1"]');
+  if(!shell) return false;
+  const originals = Array.prototype.slice.call(holder.querySelectorAll('[data-v10ux-origin="1"]'));
+  const frag = document.createDocumentFragment();
+  originals.forEach(function(node){ frag.appendChild(node); });
+  while(holder.firstChild) holder.removeChild(holder.firstChild);
+  holder.appendChild(frag);
+  originals.forEach(function(node){ node.removeAttribute('data-v10ux-origin'); });
+  holder.removeAttribute('data-v10ux-signature');
+  return true;
+}
+function hashText(text){
+  let hash = 2166136261;
+  for(let i = 0; i < text.length; i++){
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36) + '-' + text.length.toString(36);
+}
+function pageSignature(s, holder){
+  const C = core();
+  const c = C ? C.ensure(s) : null;
+  const r = s.mingTu && s.mingTu.lastResult;
+  const U = ux();
+  const book = arr(s.mingTu && s.mingTu.book);
+  const lastBook = book[0] || null;
+  const appearance = c && c.ui && c.ui.appearance ? c.ui.appearance : {};
+  const snapshot = [
+    holder.getAttribute('data-page') || '',
+    s.name || '', s.currentLoc || '', num(s.worldMonths, 0), num(s.ageMonths, 0),
+    num(s.qi, 0), num(s.realm, 0), num(s.layer, 0), num(s.stones, 0),
+    num(s.heartDemon, 0), num(s.goodDeeds, 0), !!s.mortalDead,
+    realmName(s), ageLabel(s), locName(s), dateLabel(s), fmtNum(statsSafe(s).power),
+    titleOf(s, c), avatarLabel(s).stage, Object.keys(obj(appearance.collected)).sort().join(','),
+    c && c.settings ? c.settings.onboarding !== false : true,
+    r ? [r.title || '', r.choice || '', String(r.text || ''), arr(r.gains), arr(r.unlockedNow).map(function(u){ return [u.id || '', u.name || '', u.via || '']; }), num(r.months, 0), !!r.passAway, !!r.toBreakBtn] : null,
+    book.length, lastBook ? [lastBook.title || '', lastBook.choice || '', lastBook.summary || ''] : null,
+    guideText(s), U ? Object.keys(U).sort().join(',') : ''
+  ];
+  let raw = '';
+  try { raw = JSON.stringify(snapshot); } catch(_){ raw = snapshot.map(String).join('|'); }
+  return hashText(raw);
+}
+function buildHomeLayout(holder, s, isResult){
+  const originals = Array.prototype.slice.call(holder.children).filter(function(node){ return node.nodeType === 1; });
+  originals.forEach(function(node){ node.setAttribute('data-v10ux-origin', '1'); });
+  const pick = function(sel){ return originals.find(function(node){ return node.matches && node.matches(sel); }) || null; };
+  const goalBar = pick('.v53-goal-bar');
+  const head = pick('.v6-page-head');
+  const scene = pick('.v6-scene-card');
+  const choice = pick('#v4ChoiceBox');
+  const jump = pick('#v4JumpChoices');
+  const book = pick('details.v4-mini-card');
+  const used = new Set([goalBar, head, scene, choice, jump, book].filter(Boolean));
+  const sagaNodes = originals.filter(function(node){ return !used.has(node); });
+
+  const shell = makeEl('div', 'v10-home-layout' + (isResult ? ' v10-home-result' : ''), 'v10HomeLayout');
+  shell.setAttribute('data-v10ux-shell', '1');
+  const primary = makeEl('div', 'v10-home-main');
+  const aside = makeEl('aside', 'v10-home-aside');
+  aside.setAttribute('aria-label', '角色状态与次要资料');
+  shell.appendChild(primary);
+  shell.appendChild(aside);
+
+  const nowbar = document.createElement('div');
+  nowbar.innerHTML = nowbarHtml(s);
+  if(nowbar.firstElementChild) primary.appendChild(nowbar.firstElementChild);
+  if(head) primary.appendChild(head);
+  if(scene){
+    if(isResult){
+      scene.classList.add('v10-result-scene');
+      let change = scene.querySelector('.v6-change-box');
+      const actions = scene.querySelector('.v6-result-actions, .v4-result-actions');
+      if(!change){
+        change = makeEl('section', 'v6-change-box v10-result-nochange');
+        change.innerHTML = '<div class="v6-change-label">本折变化</div><div class="v6-change-list"><span>此折无数值变化，但命途已向前</span></div>';
+      }
+      scene.insertBefore(change, scene.firstChild);
+      if(actions) scene.insertBefore(actions, change.nextSibling);
+    }
+    primary.appendChild(scene);
+  }
+  if(!isResult && choice){
+    const guide = makeEl('section', 'v10-choice-guide');
+    guide.innerHTML = '<b>如何选择</b><p>先读完正文，再选最像你的一步。每个选择都会留下后果，条件不足的选项会标明原因。</p>';
+    primary.appendChild(guide);
+    primary.appendChild(choice);
+  }
+  if(!isResult && jump) primary.appendChild(jump);
+
+  const status = document.createElement('div');
+  status.innerHTML = statusCardHtml(s);
+  if(status.firstElementChild) aside.appendChild(status.firstElementChild);
+
+  const actionHost = makeEl('div', 'v10-actions-mount', 'v10ActionsMount');
+  actionHost.setAttribute('data-v10ux-owned', '1');
+  aside.appendChild(actionHost);
+
+  const secondary = makeEl('div', 'v10-secondary');
+  secondary.setAttribute('data-v10ux-owned', '1');
+  if(goalBar){
+    const extraFold = createFold('v10TravelFold', '山河历法', '时序与旅程入口', 'v10-fold-extra', '');
+    extraFold.querySelector('.v10-fold-body').appendChild(goalBar);
+    secondary.appendChild(extraFold);
+  }
+  if(book){
+    book.id = 'v10JournalFold';
+    book.setAttribute('data-v10fold', 'v10JournalFold');
+    book.classList.add('v10-fold', 'v10-fold-journal');
+    book.open = foldOpen.v10JournalFold === true;
+    secondary.appendChild(book);
+  }
+  if(sagaNodes.length){
+    const sagaFold = createFold('v10SagaFold', '人生剧本', '已发生的支线与传奇', 'v10-fold-saga', '');
+    const body = sagaFold.querySelector('.v10-fold-body');
+    sagaNodes.forEach(function(node){ body.appendChild(node); });
+    secondary.appendChild(sagaFold);
+  }
+  const profile = createFold('v10ProfileFold', '角色与详细属性', '境界、寿元、资源与法相收藏', 'v10-fold-profile', deckHtml(s));
+  secondary.appendChild(profile);
+  secondary.appendChild(createFold('v10AvatarFold', '法相', avatarLabel(s).name + ' · 展开查看', 'v10-fold-avatar', avatarFoldHtml(s)));
+  aside.appendChild(secondary);
+
+  holder.appendChild(shell);
+  syncActions(s, actionHost);
+  return shell;
 }
 function injectPage(){
   const s = stateNow();
   const main = document.getElementById('appMain');
   if(!main) return;
   const top = main.scrollTop;
-  const old = document.getElementById('v10HomeDeck');
-  if(old) old.remove();
-  const oldBar = document.getElementById('v10NowBar');
-  if(oldBar) oldBar.remove();
+  const winTop = window.scrollY || 0;
+  const active = focusDescriptor(document.activeElement, main) || lastFocus;
   updateDock(s);
-  if(!s || !s.created){ if(top) main.scrollTop = top; return; }
+  if(!s || !s.created){
+    document.body.classList.remove('v10-ux-home', 'v10-ux-result');
+    if(top) main.scrollTop = top;
+    return;
+  }
   updateTopbarSub(s);
-  if(s.mortalDead){ if(top) main.scrollTop = top; return; }
   const holder = main.querySelector('[data-page="mingtu"]') || main.querySelector('[data-page="mingtu-result"]');
-  if(!holder){ if(top) main.scrollTop = top; return; }
+  if(!holder){
+    document.body.classList.remove('v10-ux-home', 'v10-ux-result');
+    syncActions(s, null);
+    if(top) main.scrollTop = top;
+    return;
+  }
+  const isResult = holder.getAttribute('data-page') === 'mingtu-result';
+  document.body.classList.add('v10-ux-home');
+  document.body.classList.toggle('v10-ux-result', isResult);
+  if(s.mortalDead){
+    syncActions(s, null);
+    if(top) main.scrollTop = top;
+    return;
+  }
+  const signature = pageSignature(s, holder);
+  if(holder.getAttribute('data-v10ux-signature') === signature && holder.querySelector('[data-v10ux-shell="1"]')){
+    syncActions(s, holder.querySelector('#v10ActionsMount'));
+    if(top) main.scrollTop = top;
+    return;
+  }
+  holder.querySelectorAll('[data-v10fold]').forEach(function(node){
+    if(node.id) foldOpen[node.id] = !!node.open;
+  });
+  restoreHomeDom(holder);
   try {
-    const nowbar = nowbarHtml(s);
-    if(nowbar) holder.insertAdjacentHTML('afterbegin', nowbar);
-    const html = deckHtml(s);
-    if(html) holder.insertAdjacentHTML('beforeend', html);
-  } catch(err){ pushErr(err, 'ui-deck'); }
+    buildHomeLayout(holder, s, isResult);
+    if(holder.querySelector('[data-v10ux-shell="1"]')) holder.setAttribute('data-v10ux-signature', signature);
+  } catch(err){ pushErr(err, 'ui-home-layout'); }
+  restoreFocus(active, holder);
   if(top) main.scrollTop = top;
+  if(winTop) window.scrollTo(0, winTop);
 }
 function scheduleInject(){
   if(injectTimer) clearTimeout(injectTimer);
@@ -757,6 +1019,17 @@ function panelWrap(kind, sub, inner){
 }
 function panelHtml(kind, s, opts){
   opts = opts || {};
+  const U = ux();
+  const helper = uxHelper(s);
+  try {
+    let html = '';
+    if(kind === 'overview' && U && U.directory && typeof U.directory.overview === 'function') html = U.directory.overview(s, helper);
+    else if(kind === 'links' && U && U.directory && typeof U.directory.links === 'function') html = U.directory.links(s, helper);
+    else if(kind === 'batch' && U && U.time && typeof U.time.batch === 'function') html = U.time.batch(s, helper);
+    else if(kind === 'batchResult' && U && U.time && typeof U.time.result === 'function') html = U.time.result(s, opts.result || opts, helper);
+    else if(kind === 'achievements' && U && U.achievements && typeof U.achievements.panel === 'function') html = U.achievements.panel(s, helper);
+    if(typeof html === 'string' && html.trim()) return html;
+  } catch(err){ pushErr(err, 'ux-panel:' + kind); }
   if(kind === 'overview') return overviewPanel(s);
   if(kind === 'batch') return batchPanel(s);
   if(kind === 'batchResult') return batchResultPanel(s, opts);
@@ -824,7 +1097,7 @@ function overviewPanel(s){
     ['timeline', '人生时间轴', '大事记与统计'],
     ['appearance', '法相与外观', '七重人生形态'],
     ['saves', '多存档槽', '备份与导入导出'],
-    ['batch', '批量推进', '1 月到 10 年'],
+    ['batch', '闭关过月', '1 月到 10 年'],
     ['diagnostics', '诊断与修复', '完整性与错误']
   ].map(function(q){ return '<button type="button" class="v10-quick" data-v10ui="openPanel" data-panel="' + q[0] + '"><b>' + q[1] + '</b><span>' + q[2] + '</span></button>'; }).join('');
   return panelWrap('overview',
@@ -832,12 +1105,12 @@ function overviewPanel(s){
     '<div class="v10-ov-hero">' +
       '<div class="v10-ov-id"><div class="v10-ov-name">' + esc(s.name || '无名修士') + '</div><div class="v10-ov-line">' + esc(realmName(s)) + ' · ' + esc(ageLabel(s)) + ' · ' + esc(seasonText(s)) + '</div>' +
       '<div class="v10-ov-line">难度「' + esc(difficultyName(s)) + '」 · ' + esc(advice(s)) + '</div></div>' +
-      '<div class="v10-ov-actions"><button type="button" class="v10-btn primary sm" data-v10ui="cultivate">吐纳修炼</button><button type="button" class="v10-btn sm" data-v10ui="openPanel" data-panel="batch">批量推进</button></div>' +
+      '<div class="v10-ov-actions"><button type="button" class="v10-btn primary sm" data-v10ui="cultivate">吐纳修炼</button><button type="button" class="v10-btn sm" data-v10ui="openPanel" data-panel="batch">闭关过月</button></div>' +
     '</div>' +
     recentHtml +
     '<div class="v10-section-title"><b>已见洞天</b><span>' + rows.length + ' 个真实入口</span></div>' + entriesHtml +
-    '<div class="v10-section-title"><b>眼前联动</b><span>可触发 ' + avail.length + ' 条 · 累计促成 ' + num(c.counters.links, 0) + ' 次</span></div>' + availHtml +
-    (avail.length ? '<button type="button" class="v10-btn block ghost" data-v10ui="openPanel" data-panel="links">查看全部联动规则（' + (wire() && wire().links ? wire().links.length : 0) + ' 条）</button>' : '') +
+    '<div class="v10-section-title"><b>机缘关联</b><span>可触发 ' + avail.length + ' 条 · 累计促成 ' + num(c.counters.links, 0) + ' 次</span></div>' + availHtml +
+    (avail.length ? '<button type="button" class="v10-btn block ghost" data-v10ui="openPanel" data-panel="links">查看机缘详情（' + (wire() && wire().links ? wire().links.length : 0) + ' 条）</button>' : '') +
     '<div class="v10-section-title"><b>常用功能</b><span>只显示当前可用的真实功能</span></div><div class="v10-quick-grid">' + quick + '</div>');
 }
 function batchPanel(s){
@@ -927,11 +1200,11 @@ function linksPanel(s){
     return '<div class="v10-link-row ' + st + '"><div class="v10-link-copy"><b>' + esc(spec.name) + '</b><span class="v10-link-flow">' + esc(spec.from) + ' → ' + esc(spec.to) + '</span><em>' + esc(spec.desc || '') + '</em></div>' +
       (st === 'ready' ? '<button type="button" class="v10-btn sm" data-v10ui="linkRun" data-id="' + esc(spec.id) + '">促成</button>' : '<span class="v10-link-state">' + (st === 'done' ? '本月已触发' : '条件未满足') + '</span>') + '</div>';
   }).join('');
-  const logHtml = logs.length ? '<div class="v10-link-logs">' + logs.map(function(l){ return '<div><time>第 ' + num(l.at, 1) + ' 月</time><b>' + esc(l.name || '') + '</b><span>' + esc(String(l.text || '').slice(0, 60)) + '</span></div>'; }).join('') + '</div>' : '<div class="v10-empty">还没有促成过联动。去「诸天总览」看看眼前机缘。</div>';
+  const logHtml = logs.length ? '<div class="v10-link-logs">' + logs.map(function(l){ return '<div><time>第 ' + num(l.at, 1) + ' 月</time><b>' + esc(l.name || '') + '</b><span>' + esc(String(l.text || '').slice(0, 60)) + '</span></div>'; }).join('') + '</div>' : '<div class="v10-empty">还没有促成过联动。去「玩法总览」看看可用入口。</div>';
   return panelWrap('links', '规则 ' + all.length + ' 条 · 累计促成 ' + num(c.counters.links, 0) + ' 次',
     '<div class="v10-section-title"><b>此刻可促成</b><span>' + avail.length + ' 条</span></div>' + (ready || '<div class="v10-empty">暂时没有满足条件的联动。</div>') +
     '<div class="v10-section-title"><b>最近促成</b><span>真实数据变化</span></div>' + logHtml +
-    '<details class="v10-link-all"><summary>全部联动规则（' + all.length + ' 条）</summary>' + allHtml + '</details>');
+    '<details class="v10-link-all"><summary>全部机缘规则（' + all.length + ' 条）</summary>' + allHtml + '</details>');
 }
 const RES_LABELS = { stones:'灵石', qi:'修为', insight:'悟性', heartDemon:'心魔', hp:'气血', mp:'灵力', energy:'精力', lifespanBonusYears:'寿元', bag:'物品' };
 function deltaText(deltas){
@@ -1011,7 +1284,7 @@ function codexPanel(s){
   } catch(_){}
   const sections = [
     ['境界与寿元', '炼气、筑基、金丹……直至渡劫，每一大境分九层。修为修满当前层即可冲关；第九层大境需渡雷劫，成则破境，败则损修为。寿元真实有限，余寿不足时先去破境或寻找延寿机缘。'],
-    ['修炼与心魔', '吐纳消耗时间换取修为，心魔过高会拖累破境。悟性、星象与天气都会影响效率。批量推进遇到破境、死亡风险、心魔高涨或新剧情时会自动停下。'],
+    ['修炼与心魔', '吐纳消耗时间换取修为，心魔过高会拖累破境。悟性、星象与天气都会影响效率。闭关过月遇到破境、死亡风险、心魔高涨或新剧情时会自动停下。'],
     ['灵石与百艺', '灵石是修仙界的通货，炼丹、炼器、灵田、洞府、跑商与拍卖都能生财。所有经由统一结算的资源都会记入资源账本，并支持撤销最近一笔。'],
     ['宗门与战争', '建立山门后可以收徒、建设、外交与征战。宗门强盛会改变商路与市场价格，弟子也能随你出征；跨世之后，旧日山门仍可能留下回响。'],
     ['人物与家族', '道侣、弟子、追随者与家族血脉会主动带来剧情、助力战斗与传承产业。关系是长期经营，不是一次性数值。'],
@@ -1153,11 +1426,12 @@ function settingsBlockHtml(s){
       swRow('audio', '合成音效', '原创即时合成，无外部音频资源', st.audio) +
       swRow('autoPause', '推进自动暂停', '遇破境、剧情、心魔与死亡风险时停下', st.autoPause) +
       swRow('autoEquip', '自动装备', '获得更强装备时提示或自动替换', st.autoEquip) +
+      swRow('onboarding', '新手引导', '在命途与玩法总览里显示当前行动提示', st.onboarding) +
     '</div>' +
     '<div class="v10-set-more">' +
-      '<button type="button" class="v10-btn sm" data-v10ui="openPanel" data-panel="overview">诸天总览</button>' +
+      '<button type="button" class="v10-btn sm" data-v10ui="openPanel" data-panel="overview">玩法总览</button>' +
       '<button type="button" class="v10-btn sm" data-v10ui="openPanel" data-panel="achievements">成就图鉴</button>' +
-      '<button type="button" class="v10-btn sm" data-v10ui="openPanel" data-panel="links">跨系统联动</button>' +
+      '<button type="button" class="v10-btn sm" data-v10ui="openPanel" data-panel="links">机缘详情</button>' +
       '<button type="button" class="v10-btn sm" data-v10ui="openPanel" data-panel="saves">多存档槽</button>' +
       '<button type="button" class="v10-btn sm" data-v10ui="openPanel" data-panel="ledger">资源账本</button>' +
       '<button type="button" class="v10-btn sm" data-v10ui="openPanel" data-panel="timeline">人生时间轴</button>' +
@@ -1642,6 +1916,10 @@ function handleAction(act, el){
 function onDocClick(ev){
   const t = ev.target;
   if(!t || !t.closest) return;
+  const main = document.getElementById('appMain');
+  if(main && document.activeElement && main.contains(document.activeElement)) lastFocus = focusDescriptor(document.activeElement, main);
+  const foldSummary = t.closest('.v10-fold > summary');
+  if(foldSummary && foldSummary.parentNode && foldSummary.parentNode.id) foldOpen[foldSummary.parentNode.id] = !foldSummary.parentNode.open;
   const startEl = t.closest('#startGame');
   if(startEl){
     pendingStartApply = true;
@@ -1657,6 +1935,11 @@ function onDocClick(ev){
   ev.stopPropagation();
   if(ev.stopImmediatePropagation) ev.stopImmediatePropagation();
   try { handleAction(act, el); } catch(err){ pushErr(err, 'ui-click:' + act); }
+}
+function onFocusIn(ev){
+  const main = document.getElementById('appMain');
+  if(!main || !ev.target || !main.contains(ev.target)) return;
+  lastFocus = focusDescriptor(ev.target, main);
 }
 function installTopbar(){
   const bar = document.querySelector('.topbar');
@@ -1709,6 +1992,7 @@ function onRender(){
     if(!s || !s.created){
       seen.ready = false;
       updateDock(null);
+      document.body.classList.remove('v10-ux-home', 'v10-ux-result');
       applyTheme(themeId(null), null, false);
       updateAtmosphere(null);
       return;
@@ -1742,6 +2026,7 @@ function boot(){
   wrapOnboardingModal();
   wrapSettings();
   document.addEventListener('click', onDocClick, true);
+  document.addEventListener('focusin', onFocusIn, true);
   try {
     if(window.V5Kernel && typeof V5Kernel.on === 'function'){
       V5Kernel.on('render', onRender);

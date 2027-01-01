@@ -241,6 +241,55 @@ function lifeBarHtml(compact){
 function proseHtml(text){
   return String(text||'').split(/\n+/).filter(Boolean).map(p=>`<p>${E(p)}</p>`).join('');
 }
+function choiceMonthsText(m){
+  if(m === undefined || m === null || isNaN(Number(m))) return '';
+  return String(Number(m)) + ' 个月';
+}
+function choiceMetaHtml(c){
+  const sub = String(c.sub || '').trim();
+  const chips = [];
+  const gainList = [];
+  const costList = [];
+  const restList = [];
+  let timeText = '';
+  if(sub){
+    for(const segRaw of sub.split('·')){
+      const seg = segRaw.trim();
+      if(!seg) continue;
+      const gm = seg.match(/^(?:得|获得|收益)[：:]?\s*(.+)$/);
+      const cm = seg.match(/^(?:失|代价|损失)[：:]?\s*(.+)$/);
+      const cmAlt = seg.match(/^(?:错过)(.+)$/);
+      const tm = seg.match(/(\d+\s*(?:个)?月)$/) || seg.match(/^(历时|耗时)\s*(.+)$/);
+      if(gm){ gainList.push(gm[1].trim()); continue; }
+      if(cm){ costList.push(cm[1].trim()); continue; }
+      if(cmAlt){ costList.push(seg); continue; }
+      if(tm){ if(!timeText) timeText = (tm[1] || tm[2] || seg).trim(); continue; }
+      restList.push(seg);
+    }
+  }
+  if(Array.isArray(c.gainsPre)) gainList.unshift.apply(gainList, c.gainsPre);
+  if(Array.isArray(c.costsPre)) costList.unshift.apply(costList, c.costsPre);
+  if(gainList.length) chips.push('<span class="v4-choice-chip gain">得 ' + E(gainList.join(' · ')) + '</span>');
+  if(costList.length) chips.push('<span class="v4-choice-chip cost">失 ' + E(costList.join(' · ')) + '</span>');
+  if(timeText){
+    chips.push('<span class="v4-choice-chip time">' + E(timeText) + '</span>');
+  } else if(!/历时|耗时|半月|一月|一年|\d+\s*(?:个)?月|岁|载|旬|日/.test(sub) && c.months !== undefined && c.months !== null && !isNaN(Number(c.months)) && Number(c.months) > 0){
+    chips.push('<span class="v4-choice-chip time">' + E(choiceMonthsText(c.months)) + '</span>');
+  }
+  let html = '';
+  if(chips.length) html += '<div class="v4-choice-meta">' + chips.join('') + '</div>';
+  if(restList.length) html += '<div class="v4-choice-sub-full">' + E(restList.join(' · ')) + '</div>';
+  return html;
+}
+function nextPlaceText(res){
+  if(!res || !res.nextId) return '';
+  try {
+    const SC = (window.V34Destiny && window.V34Destiny.SCENES) || (V3.destiny && V3.destiny.SCENES);
+    const sc = SC && SC[res.nextId];
+    if(sc && sc.title) return sc.title;
+  } catch(_) {}
+  return '';
+}
 function goalBarHtml(){
   const label = '四时 · ' + ((window.V54World && window.V54World.seasonText(state)) || '风调雨顺');
   const right = '山河历览 ›';
@@ -264,7 +313,17 @@ function goalBarHtml(){
 function renderMingTuPage(){
   const mt = D.ensureMingTu(state);
   const res = mt.lastResult;
-  const bookHtml = (mt.book||[]).length ? '<details class="v4-mini-card" style="margin-top:8px;padding:8px 10px"><summary style="cursor:pointer;font-weight:600;font-size:12px;color:#5d5346">命途手札（已落笔 ' + mt.book.length + ' 笔）</summary><div style="margin-top:8px">' + mt.book.slice(0,12).map(b=>'<div style="border-left:2px solid #dfd4c1;padding:2px 0 6px 9px;margin-bottom:4px"><div style="font-size:11px;color:#968a78">' + (window.V55Story ? window.V55Story.ageLabel({ageMonths:b.ageMonths !== undefined ? b.ageMonths : (b.age||0)*12}) + ' · ' : (b.age?b.age+' 岁 · ':'')) + E(b.title||'') + '</div><div style="font-size:12.5px;font-weight:600;margin:1px 0;color:#3b332a">「' + E((b.choice||'').slice(0,34)) + '」</div><div style="font-size:11.5px;color:#7b7062;line-height:1.55">' + E(b.summary||(b.text||'').slice(0,40)) + '</div></div>').join('') + '</div></details>' : '';
+  let completed = 0;
+  try {
+    if(window.V34Destiny && typeof window.V34Destiny.sceneCount === 'function'){
+      const n = window.V34Destiny.sceneCount(state);
+      if(Number.isFinite(n) && n >= 0) completed = n;
+    } else if(Array.isArray(mt.book)){
+      completed = mt.book.filter(b => (b && b.type) === 'scene').length;
+    }
+  } catch(_) {}
+  const sceneSeq = String(completed + 1);
+  const bookHtml = (mt.book||[]).length ? '<details class="v4-mini-card" style="margin-top:8px;padding:8px 10px"><summary class="v4-book-summary">命途手札 · 共 ' + mt.book.length + ' 条记录</summary><div style="margin-top:8px">' + mt.book.slice(0,12).map(b=>'<div class="v4-book-entry"><div class="t">' + (window.V55Story ? window.V55Story.ageLabel({ageMonths:b.ageMonths !== undefined ? b.ageMonths : (b.age||0)*12}) + ' · ' : (b.age?b.age+' 岁 · ':'')) + E(b.title||'') + '</div><div class="c">「' + E((b.choice||'').slice(0,34)) + '」</div><div class="s">' + E(b.summary||(b.text||'').slice(0,40)) + '</div></div>').join('') + '</div></details>' : '';
   const sagaHtml = (window.V57Saga ? V57Saga.mingtuHtml(state) : '') + (window.V7Plot ? V7Plot.mingtuHtml(state) : '');
   const changeHtml = rows => rows && rows.length ? '<section class="v6-change-box" aria-label="本段关键变化"><div class="v6-change-label">本段关键变化</div><div class="v6-change-list">' + rows.map(row => '<span>' + E(row) + '</span>').join('') + '</div></section>' : '';
   if(res){
@@ -272,16 +331,25 @@ function renderMingTuPage(){
     const resChanges = [];
     if(res.choice) resChanges.push('此折所择：' + String(res.choice).slice(0, 48));
     (res.gains || []).forEach(g => resChanges.push(g));
+    const dur = (res.months !== undefined && res.months !== null && Number.isFinite(Number(res.months)) && Number(res.months) > 0) ? E(choiceMonthsText(res.months)) : '事发即落';
+    const place = nextPlaceText(res);
+    const sumHtml = '<div class="v4-result-summary" aria-label="本折结果概览">' +
+      '<div class="v4-result-line"><span class="k">所做</span><span class="v">' + E(res.choice || res.title || '') + '</span></div>' +
+      '<div class="v4-result-line"><span class="k">历时</span><span class="v">' + dur + '</span></div>' +
+      '<div class="v4-result-line"><span class="k">所得</span><span class="v">' + E((res.gains && res.gains.length ? res.gains.join('、') : '岁月无声，此行无外物落袋')) + '</span></div>' +
+      (place ? '<div class="v4-result-line"><span class="k">新去处</span><span class="v">' + E(place) + '</span></div>' : '') +
+    '</div>';
     return '<div class="v4-page" data-page="mingtu-result">' +
       goalBarHtml() +
-      '<div class="v6-page-head"><div class="v6-kicker">此折落幕 · 第 ' + ((mt.book||[]).length + 1) + ' 折</div><h1 class="v6-scene-title v4-scroll-title">' + E(res.title) + '</h1></div>' +
+      '<div class="v6-page-head"><div class="v4-scene-kicker">' + (completed ? '<span class="v4-scene-seq">第 ' + E(String(completed)) + ' 折</span>' : '') + '<span>此折落幕</span></div><h1 class="v6-scene-title v4-scroll-title">' + E(res.title) + '</h1></div>' +
       '<article class="v6-scene-card">' +
+        sumHtml +
         '<div class="v4-prose">' + proseHtml(res.text) + '</div>' +
         changeHtml(resChanges) +
         unlockCards +
-        '<div class="v6-result-actions">' +
+        '<div class="v4-result-actions">' +
           (res.toBreakBtn ? '<button class="btn ink block" data-v4="goBreakNow">前往修行冲击瓶颈</button>' : '') +
-          '<button class="btn primary block" data-v4="continueLife">' + (res.passAway?'此生落幕 · 薪火相续':'继续这段人生 ›') + '</button>' +
+          '<button class="btn primary block continue" data-v4="continueLife">' + (res.passAway?'此生落幕 · 薪火相续':'继续这段人生 ›') + '</button>' +
         '</div>' +
       '</article>' +
       bookHtml + sagaHtml +
@@ -293,19 +361,21 @@ function renderMingTuPage(){
   const sceneChanges = (sc.changes || []).map(row => typeof row === 'string' ? row : (row && row.value ? (row.label ? row.label + '：' + row.value : row.value) : ''));
   return '<div class="v4-page" data-page="mingtu">' +
     goalBarHtml() +
-    '<div class="v6-page-head"><div class="v6-kicker"><span>' + E(sc.tag||'红尘命途') + '</span><span>第 ' + ((mt.book||[]).length + 1) + ' 折</span></div><h1 class="v6-scene-title v4-scroll-title">' + E(sc.title) + '</h1></div>' +
+    '<div class="v6-page-head"><div class="v4-scene-kicker">' + (sceneSeq ? '<span class="v4-scene-seq">第 ' + E(sceneSeq) + ' 折</span>' : '') + '<span>' + E(sc.tag||'红尘命途') + '</span></div><h1 class="v6-scene-title v4-scroll-title">' + E(sc.title) + '</h1></div>' +
     '<article class="v6-scene-card">' +
       '<div class="v4-prose">' + proseHtml(typeof sc.text==='function' ? sc.text(state) : sc.text) + '</div>' +
       changeHtml(sceneChanges) +
     '</article>' +
     '<article class="v6-choice-card v4-choice-wrap" id="v4ChoiceBox">' +
-      '<div class="v6-choice-head"><b>岔路在前</b><span>每一步都会留下后果</span></div>' +
+      '<div class="v6-choice-head"><b>你要怎么做？</b><span>每一步都会留下后果</span></div>' +
       opts.map((c,i)=>{
         const ok = !c.canRun || c.canRun(state);
-        const sub = (c.sub || '') + (!ok ? ' · 条件尚不足' : '');
-        return '<button class="v4-choice ' + (i===0?'primary-choice':'') + '" data-v4="chooseScene" data-idx="' + i + '" ' + (ok?'':'disabled') + '>' +
+        const reason = (!ok && c.canRunNote) ? ' · ' + E(c.canRunNote) : '';
+        const metaHtml = choiceMetaHtml(c);
+        const noteHtml = reason ? '<div class="v4-choice-note">条件尚不足' + (c.canRunNote ? '：' + E(c.canRunNote) : '') + '</div>' : '';
+        return '<button class="v4-choice" data-v4="chooseScene" data-idx="' + i + '" ' + (ok?'':'disabled') + '>' +
           '<div class="v4-choice-top"><span class="v4-choice-dot">' + (['一','二','三','四'][i]||(i+1)) + '</span><div class="v4-choice-label">' + E(c.label) + '</div></div>' +
-          (sub ? '<div class="v4-choice-sub">' + E(sub) + '</div>' : '') +
+          metaHtml + noteHtml +
         '</button>';
       }).join('') +
     '</article>' +
@@ -969,7 +1039,7 @@ document.addEventListener('click', function(ev){
     return;
   }
   const b = t.closest('[data-v4]');
-  if(!b || b.disabled) return;
+  if(!b || b.disabled || !document.body.contains(b)) return;
   ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation();
   const a = b.dataset.v4;
   const currentOpenFeature = () => document.querySelector('#modalRoot [data-panel]')?.dataset.panel || null;
@@ -985,8 +1055,13 @@ document.addEventListener('click', function(ev){
   };
   switch(a){
     case 'chooseScene': {
+      if(state.mingTu && state.mingTu.lastResult){
+        renderGame();
+        return;
+      }
       const r = D.chooseCurrentBranch(Number(b.dataset.idx)||0);
       if(r && r.ok){
+        b.disabled = true;
         if(r.passAway || state.mortalDead){ renderGame(); return; }
         const last = state.mingTu && state.mingTu.lastResult;
         if(last) last.toBreakBtn = (last.gains||[]).some(g=>/速去|立刻|破境/.test(g)) && last.text.includes('破境');

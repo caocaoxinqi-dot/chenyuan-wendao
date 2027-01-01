@@ -229,6 +229,11 @@ try {
 
   assert(errors.length === 0, 'v8 UI 测试 0 pageerror', errors.slice(0, 3));
 } finally {
-  await game.close();
+  await Promise.race([
+    game.close().catch(() => {}),
+    new Promise(resolve => setTimeout(resolve, 2500))
+  ]);
 }
 finish();
+await new Promise(resolve => setTimeout(resolve, 80));
+process.exit(process.exitCode || 0);

@@ -1,0 +1,281 @@
+/* 02 · 常用操作：行内区块，不再悬浮在底栏上方 */
+#v10Dock.v10-dock:not(.cyux-actions) {
+  display: none !important;
+}
+
+#v10Dock.cyux-actions {
+  position: static !important;
+  inset: auto !important;
+  left: auto !important;
+  right: auto !important;
+  top: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+  z-index: auto !important;
+  max-width: none !important;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 10px 0 12px;
+  padding: 10px;
+  border-radius: 4px 14px 4px 12px;
+  border: 1px solid var(--v10-line, var(--color-line, #ddd2bf));
+  background: var(--v10-surface, var(--color-surface, #fffdf7));
+  color: var(--v10-ink, var(--color-text, #2e2820));
+  box-shadow: none;
+  display: block;
+  text-align: left;
+}
+
+#v10Dock.cyux-actions[hidden] {
+  display: none !important;
+}
+
+#v10Dock.cyux-actions .cyux-actions-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0 2px;
+}
+
+#v10Dock.cyux-actions .cyux-actions-head h2 {
+  margin: 0;
+  font-family: var(--font-display, "Songti SC", serif);
+  font-size: 15px;
+  line-height: 1.35;
+  font-weight: 700;
+  color: var(--v10-ink, var(--color-text, #2e2820));
+  letter-spacing: .04em;
+}
+
+#v10Dock.cyux-actions .cyux-actions-head span {
+  min-width: 0;
+  font-family: var(--font-body, "PingFang SC", sans-serif);
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--v10-muted, var(--color-muted, #776d5e));
+  text-align: right;
+}
+
+#v10Dock.cyux-actions .cyux-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+#v10Dock.cyux-actions .v10-dock-btn.cyux-action {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  min-width: 44px;
+  min-height: 62px;
+  box-sizing: border-box;
+  padding: 9px 10px;
+  border: 1px solid var(--v10-line, var(--color-line, #ddd2bf));
+  border-radius: 10px;
+  background: var(--v10-surface-2, var(--color-surface-2, #f8f4ea));
+  color: var(--v10-ink, var(--color-text, #2e2820));
+  font: inherit;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transform: none;
+  box-shadow: none;
+  transition: background .14s ease, border-color .14s ease;
+}
+
+#v10Dock.cyux-actions .v10-dock-btn.cyux-action:hover {
+  background: var(--v10-surface, var(--color-surface, #fffdf7));
+  border-color: var(--v10-line-2, var(--color-line-strong, #cdbfa8));
+}
+
+#v10Dock.cyux-actions .v10-dock-btn.cyux-action:active {
+  transform: scale(.985);
+}
+
+#v10Dock.cyux-actions .v10-dock-btn.cyux-action:focus-visible {
+  outline: 2px solid var(--v10-gold, var(--color-accent, #a33e2c));
+  outline-offset: 2px;
+}
+
+#v10Dock.cyux-actions .v10-dock-btn.cyux-action[disabled],
+#v10Dock.cyux-actions .v10-dock-btn.cyux-action[hidden] {
+  display: none !important;
+}
+
+#v10Dock.cyux-actions .cyux-action-title {
+  display: block;
+  width: 100%;
+  font-family: var(--font-display, "Songti SC", serif);
+  font-size: 13.5px;
+  line-height: 1.4;
+  font-weight: 700;
+  color: inherit;
+  letter-spacing: .01em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+#v10Dock.cyux-actions .cyux-action-sub {
+  display: block;
+  width: 100%;
+  font-family: var(--font-body, "PingFang SC", sans-serif);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--v10-ink-2, var(--color-muted, #776d5e));
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* 只强调“会消耗时间”的副文案，不给任何一项默认选中/主按钮高亮 */
+#v10Dock.cyux-actions .v10-dock-btn.is-cost .cyux-action-sub {
+  color: var(--v10-cinnabar, var(--color-accent, #a33e2c));
+  font-weight: 600;
+}
+
+/* 桌面右栏：只使用 01 提供的挂载点，不自行定位 */
+#v10ActionsMount {
+  min-width: 0;
+}
+
+@media (min-width: 900px) {
+  #v10ActionsMount #v10Dock.cyux-actions {
+    margin-top: 10px;
+  }
+}
+
+/* 单页签：退出整行固定底栏，成为页面上方的“命途”行内标记 */
+html body.cyux-actions-single #bottomNav {
+  position: static !important;
+  inset: auto !important;
+  left: auto !important;
+  right: auto !important;
+  top: auto !important;
+  bottom: auto !important;
+  order: 3;
+  align-self: flex-start;
+  display: inline-flex !important;
+  width: auto !important;
+  max-width: calc(100% - 32px);
+  margin: 6px 16px 0;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  transform: none !important;
+  z-index: auto !important;
+  grid-template-columns: none !important;
+}
+
+html body.cyux-actions-single #appMain {
+  order: 4;
+}
+
+html body.cyux-actions-single #bottomNav .nav-btn {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: auto !important;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--v10-line, var(--color-line, #ddd2bf));
+  border-radius: 999px;
+  background: var(--v10-surface, var(--color-surface, #fffdf7)) !important;
+  color: var(--v10-ink-2, var(--color-text, #2e2820)) !important;
+  box-shadow: none !important;
+  font-size: 12px;
+}
+
+html body.cyux-actions-single #bottomNav .nav-btn.active {
+  color: var(--v10-ink, var(--color-text, #2e2820)) !important;
+  background: var(--v10-surface, var(--color-surface, #fffdf7)) !important;
+  font-weight: 700;
+}
+
+html body.cyux-actions-single #bottomNav .nav-btn.active:before {
+  display: none !important;
+}
+
+html body.cyux-actions-single #bottomNav .nav-v4-glyph {
+  display: none;
+}
+
+html body.cyux-actions-off #bottomNav {
+  display: none !important;
+}
+
+/* 至少两个页签：只保留真实 #bottomNav 这一条底部主导航 */
+html body.cyux-actions-multi #bottomNav {
+  z-index: 16;
+  padding-bottom: max(7px, env(safe-area-inset-bottom));
+}
+
+/* 实际被导航遮住的高度由 sync 写入变量；主滚动区、toast、跳转提示都消费同一值 */
+html body.cyux-actions-multi #appMain,
+html body.cyux-actions-single #appMain {
+  padding-bottom: calc(var(--cyux-nav-height, 0px) + 24px) !important;
+  scroll-padding-bottom: calc(var(--cyux-nav-height, 0px) + 24px);
+}
+
+html body.cyux-actions-multi #appMain .v4-choice,
+html body.cyux-actions-multi #appMain .v10-btn,
+html body.cyux-actions-multi #appMain button {
+  scroll-margin-bottom: calc(var(--cyux-nav-height, 0px) + 24px);
+}
+
+html body.cyux-actions-multi #appMain .v4-choice-wrap,
+html body.cyux-actions-multi #appMain #v4ChoiceBox {
+  scroll-margin-bottom: calc(var(--cyux-nav-height, 0px) + 24px);
+}
+
+html body.cyux-actions-multi #v4JumpChoices,
+html body.cyux-actions-single #v4JumpChoices {
+  bottom: calc(var(--cyux-keyboard-inset, 0px) + var(--cyux-nav-height, 0px) + 12px) !important;
+  z-index: 15 !important;
+}
+
+/* 某些基线动画/滤镜祖先会成为 fixed 的包含块，跳转提示存在时只解除这一层 */
+html body.cyux-actions-multi :is(.app-shell,.v4-page):has(#v4JumpChoices),
+html body.cyux-actions-single :is(.app-shell,.v4-page):has(#v4JumpChoices) {
+  animation: none !important;
+  backdrop-filter: none !important;
+  transform: none !important;
+  filter: none !important;
+  perspective: none !important;
+  contain: none !important;
+}
+
+html body.cyux-actions-multi .toast-box,
+html body.cyux-actions-single .toast-box {
+  bottom: calc(var(--cyux-keyboard-inset, 0px) + var(--cyux-nav-height, 0px) + 12px) !important;
+}
+
+/* 弹窗打开时，背景中的导航与操作区不参与命中 */
+body:has(#modalRoot .modal-sheet) #bottomNav,
+body:has(#modalRoot .modal-sheet) #v10Dock.cyux-actions {
+  pointer-events: none;
+}
+
+@media (max-width: 370px) {
+  #v10Dock.cyux-actions .cyux-action-title { font-size: 13px; }
+  #v10Dock.cyux-actions .cyux-action-sub { font-size: 10.5px; }
+  #v10Dock.cyux-actions { padding: 8px; }
+  #v10Dock.cyux-actions .cyux-actions-grid { gap: 6px; }
+}
+
+@media (max-height: 520px) {
+  html body.cyux-actions-multi #appMain {
+    padding-bottom: calc(var(--cyux-nav-height, 0px) + 24px) !important;
+  }
+  #v10Dock.cyux-actions .v10-dock-btn.cyux-action { min-height: 56px; }
+}

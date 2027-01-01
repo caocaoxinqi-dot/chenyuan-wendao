@@ -18,13 +18,21 @@ const INTRO_CARDS = {
   guide: {title:'初入红尘 · 说明', body:'这是一条可跳过的 6 步任务线：首次选择 → 回响预告 → 天赋觉醒 → 首门三阶 → 命火异象 → 首次破境。每一步都附「前往」按钮，跳过不会卡住任何进度。'}
 };
 const GOALS = [
-  {id:'g_book', title:'在命途手札留下 3 折故事', desc:'去命途页做出 3 次抉择。', check:s => ((s.mingTu && s.mingTu.book) || []).length >= 3, reward:{stones:80, insight:4}},
+  {id:'g_book', title:'完成 3 次真实命途抉择', desc:'每次选定一条路，只计真正结算的剧情选择。', check:s => choiceCount(s) >= 3, reward:{stones:80, insight:4}},
   {id:'g_break', title:'破境一次，踏入新境界', desc:'在修炼页积累修为并完成破境。', check:s => (s.realm || 0) >= 1, reward:{stones:120, insight:6}},
   {id:'g_talent', title:'拥有 2 个天赋并提升任一熟练', desc:'可通过剧情、奇遇或天赋面板获得天赋。', check:s => (s.talentsV5 || []).length >= 2 || Object.values(s.talentMastery || {}).some(m => m && (m.lv || 1) >= 2), reward:{stones:100, insight:5}},
   {id:'g_mastery', title:'完成 3 次人间百艺行动', desc:'在人间页任意已解锁玩法里行动 3 次。', check:s => masteryUseCount(s) >= 3, reward:{stones:90, insight:4}},
   {id:'g_npc', title:'与一位故人好感达到 30', desc:'在人间 → 故人里叙旧、送礼或完成心愿。', check:s => (s.npcs || []).some(n => n.alive && (n.favor || 0) >= 30), reward:{stones:100, insight:5}},
   {id:'g_echo', title:'了结一段因果回响', desc:'回响到期后会排进命途，做出选择即可了结。', check:s => { const p = ensureGuide(s); return (p.echoes || []).some(e => e.status === 'resolved'); }, reward:{stones:150, insight:8}}
 ];
+
+function choiceCount(s){
+  try {
+    if(window.V34Destiny && typeof window.V34Destiny.sceneCount === 'function') return Math.max(0, Math.round(Number(window.V34Destiny.sceneCount(s)) || 0));
+  } catch(_){}
+  const saved = s && s.mingTu && s.mingTu.sceneChoice;
+  return saved ? Math.max(0, Math.round(Number(saved.count) || 0)) : 0;
+}
 
 function ensureGuide(s){
   s = s || state;
@@ -38,6 +46,11 @@ function ensureGuide(s){
   if(g.legacy === undefined) g.legacy = !!(s.worldMonths > 36 || (s.ageMonths || 0) > 18 * 12 + 24);
   if(g.goal === undefined) g.goal = null;
   if(g.goalDone === undefined) g.goalDone = false;
+  if(g.goalDone && g.goal && g.goal.id){
+    g.doneGoals = g.doneGoals || {};
+    if(!g.doneGoals[g.goal.id]) g.doneGoals[g.goal.id] = true;
+  }
+  if(g.steps.firstChoice && choiceCount(s) < 1) delete g.steps.firstChoice;
   return g;
 }
 function masteryUseCount(s){
@@ -49,8 +62,8 @@ function masteryUseCount(s){
 }
 function stepDone(s, id){
   const g = ensureGuide(s);
+  if(id === 'firstChoice') return choiceCount(s) >= 1;
   if(g.steps[id]) return true;
-  if(id === 'firstChoice') return ((s.mingTu && s.mingTu.book) || []).length >= 1;
   if(id === 'firstEcho') return ((s.v5plus && s.v5plus.echoes) || []).length >= 1;
   if(id === 'firstAwaken') return !!(s.talentBuild && Object.keys(s.talentBuild).length);
   if(id === 'firstMastery'){

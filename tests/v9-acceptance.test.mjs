@@ -1199,7 +1199,10 @@ try {
 
   assert(errors.length === 0, '验收测试全程 0 pageerror', errors.slice(0, 5));
 } finally {
-  await game.close();
+  await Promise.race([
+    game.close().catch(() => {}),
+    new Promise(resolve => setTimeout(resolve, 2500))
+  ]);
 }
 
 for(const rel of ['tests/v80-world.test.mjs', 'tests/v80-ui.test.mjs']){
@@ -1225,3 +1228,5 @@ for(const rel of ['tests/v80-world.test.mjs', 'tests/v80-ui.test.mjs']){
 }
 
 finish();
+await new Promise(resolve => setTimeout(resolve, 80));
+process.exit(process.exitCode || 0);

@@ -640,7 +640,7 @@ try {
       const r = V10UI.batch('12');
       return { r:r ? { months:r.months, stop:r.stop, reason:r.reason } : null, before, after:window.__ux.snap() };
     });
-    ok(storyOff.r && storyOff.r.months === 12 && storyOff.r.stop === 'done' && storyOff.after.pending > 0, '自动暂停关闭：新剧情不再拦停，仍按 12 月完成', storyOff.r);
+    ok(storyOff.r && storyOff.r.months === 12 && storyOff.r.stop === 'done' && (storyOff.after.pending > 0 || (storyOff.after.active && storyOff.after.active !== 'ux_scene')), '自动暂停关闭：新剧情不再拦停，仍按 12 月完成（新剧情保持待选或已成为当前场景）', { r:storyOff.r, after:storyOff.after });
 
     // 自动暂停开关（真实点击）
     await page.evaluate(() => { window.__ux.make({ autoPause:true, ageMonths:240, worldMonths:240, realm:1, layer:1 }); });

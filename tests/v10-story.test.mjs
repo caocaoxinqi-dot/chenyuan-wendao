@@ -513,7 +513,8 @@ try {
       old.v10Story = undefined; old.v10Legacy = undefined;
       const ov = S.ensure(old);
       const oldInfo = {
-        oldSave:ov.oldSave, lifeId:ov.lifeId, stageId:ov.saga && ov.saga.stageId, expectStage:S.SAGA_BY_ID[ov.saga.sagaId].stages[2].id,
+        oldSave:ov.oldSave, mode:ov.mode, bound:ov.bound, lifeId:ov.lifeId, sagaStatus:ov.saga && ov.saga.status, sagaId:ov.saga && ov.saga.sagaId,
+        migrated:!!ov.migration, viewUnbound:!!(S.view(old) && S.view(old).unbound),
         stats:ov.stats, legacyArrays:Array.isArray(old.v10Legacy.truths) && Array.isArray(old.v10Legacy.endings) && Array.isArray(old.v10Legacy.butterflies),
         jsonOk:JSON.stringify(JSON.parse(JSON.stringify(old.v10Story))) === JSON.stringify(old.v10Story),
         visible:!!S.visible(old), panelLen:S.panelHtml(old).length
@@ -521,10 +522,11 @@ try {
       S.tick(old, old.worldMonths);
       oldInfo.tickScheduled = old.v55Story.scheduled.filter(x => x.meta && x.meta.v10Kind === 'saga').length;
       oldInfo.currentAlive = !!(old.v10Story.current && old.v10Story.current.key);
+      oldInfo.tickThreads = (old.v10Story.threads || []).length;
       // 旧档再次 ensure 幂等
       const livesBefore = old.v10Legacy.livesPlayed.length;
       S.ensure(old);
-      oldInfo.idempotent = old.v10Legacy.livesPlayed.length === livesBefore && old.v10Story.lifeId === oldInfo.lifeId;
+      oldInfo.idempotent = old.v10Legacy.livesPlayed.length === livesBefore && old.v10Story.lifeId === oldInfo.lifeId && old.v10Story.mode === 'free';
       // 确定性随机
       const mkDet = (seed) => {
         const d = JSON.parse(JSON.stringify(base));
@@ -534,15 +536,19 @@ try {
         return d;
       };
       const detA = mkDet('det-seed'), detB = mkDet('det-seed'), detC = mkDet('det-seed');
-      const livesSeen = {};
-      for (let i = 0; i < 12; i++) { const d = mkDet('det-multi-' + i); livesSeen[d.v10Story.lifeId] = true; }
+      const originSig = d => JSON.stringify({
+        f:d.v10Story.origin && d.v10Story.origin.familyId, p:d.v10Story.origin && d.v10Story.origin.placeId,
+        pot:(d.v10Story.origin && d.v10Story.origin.potentials || []).map(x => x.id + ':' + x.tier),
+        traits:(d.v10Story.traits || []).map(x => x.id)
+      });
+      const originsSeen = {};
+      for (let i = 0; i < 12; i++) { const d = mkDet('det-multi-' + i); originsSeen[originSig(d)] = true; }
       const tickA = mkDet('det-tick'), tickB = mkDet('det-tick');
-      tickA.v10Story.saga.status = 'done'; tickB.v10Story.saga.status = 'done';
       tickA.v10Story.nextEventAt = 50; tickB.v10Story.nextEventAt = 50;
-      tickA.v10Story.nextSagaAt = 99999; tickB.v10Story.nextSagaAt = 99999;
+      tickA.v10Story.nextSagaAt = 50; tickB.v10Story.nextSagaAt = 50;
       S.tick(tickA, 50); S.tick(tickB, 50);
-      const rowsA = tickA.v55Story.scheduled.filter(x => x.meta && x.meta.v10Kind === 'event').map(x => x.id + ':' + x.meta.eventId);
-      const rowsB = tickB.v55Story.scheduled.filter(x => x.meta && x.meta.v10Kind === 'event').map(x => x.id + ':' + x.meta.eventId);
+      const rowsA = tickA.v55Story.scheduled.filter(x => x.meta && (x.meta.v10Kind === 'event' || x.meta.v10Kind === 'saga')).map(x => x.id);
+      const rowsB = tickB.v55Story.scheduled.filter(x => x.meta && (x.meta.v10Kind === 'event' || x.meta.v10Kind === 'saga')).map(x => x.id);
       // 实际寿尽流程：checkV4Lifespan 触发死亡时由 V10 钩子自动记录人生结局
       const savedState = state;
       const deadRun = JSON.parse(JSON.stringify(state));
@@ -570,7 +576,7 @@ try {
         g1:g1 && g1.endingId, g1again, g2:g2 && g2.endingId, g3:g3 && g3.endingId,
         hiddenCond:!!hiddenCond,
         oldInfo,
-        det: { sameLife:detA.v10Story.lifeId === detB.v10Story.lifeId, sameSeedAgain:detB.v10Story.lifeId === detC.v10Story.lifeId, distinct:Object.keys(livesSeen).length, lifeId:detA.v10Story.lifeId, tickSame:JSON.stringify(rowsA) === JSON.stringify(rowsB), rowsA }
+        det: { sameLife:originSig(detA) === originSig(detB), sameSeedAgain:originSig(detB) === originSig(detC), distinct:Object.keys(originsSeen).length, lifeId:detA.v10Story.lifeId, mode:detA.v10Story.mode, tickSame:JSON.stringify(rowsA) === JSON.stringify(rowsB), rowsA }
       };
     });
     assert(res.beforeBreak.ok === false, '真相未集齐时无法触发「撕页破局」');
@@ -582,9 +588,9 @@ try {
     assert(res.g2 === 'end_ni_fa_tian_dao' && res.g3 === 'end_po_ju_zhe', '逆伐天道与集齐真相的破局结局均可由人生落幕检查触发');
     assert(res.deathInfo.died && res.deathInfo.mortalDead && res.deathInfo.recorded && res.deathInfo.endings.includes('end_fan_ren_zhong_lao') && res.deathInfo.secondNoDup, '实际寿尽流程自动记录「凡人终老」结局且不重复结算');
     assert(res.hiddenCond, '真相线隐藏结局条件为 truthsAll + 隐藏旗标');
-    assert(res.oldInfo.oldSave && res.oldInfo.stageId === res.oldInfo.expectStage && res.oldInfo.legacyArrays && res.oldInfo.jsonOk, '旧档（无 v10 状态、年龄≥60 月）自动补齐并定位到第 3 幕，状态为纯 JSON');
-    assert(res.oldInfo.visible && res.oldInfo.panelLen > 500 && res.oldInfo.tickScheduled >= 1 && res.oldInfo.currentAlive && res.oldInfo.idempotent, '旧档 tick 自动排期当前幕，重复 ensure 幂等且不重复计入人生');
-    assert(res.det.sameLife && res.det.sameSeedAgain && res.det.distinct >= 4 && res.det.tickSame, `同 seed 同状态抽到同一人生（${res.det.lifeId}），12 个 seed 覆盖 ${res.det.distinct} 种人生；tick 排期可复现`);
+    assert(res.oldInfo.oldSave && res.oldInfo.mode === 'free' && res.oldInfo.bound === false && res.oldInfo.lifeId === '' && res.oldInfo.sagaStatus === 'unbound' && res.oldInfo.sagaId === '' && res.oldInfo.migrated && res.oldInfo.viewUnbound && res.oldInfo.legacyArrays && res.oldInfo.jsonOk, '旧档（无 v10 状态、年龄≥60 月）不再自动跳第 3 幕或抽人生：迁移为未绑定的自由身并保留旧结构，状态为纯 JSON', res.oldInfo);
+    assert(res.oldInfo.visible && res.oldInfo.panelLen > 500 && res.oldInfo.tickScheduled === 0 && !res.oldInfo.currentAlive && res.oldInfo.tickThreads === 0 && res.oldInfo.idempotent, '旧档 tick 不自动排旧传奇/独立事件、不自动生成牵挂，重复 ensure 幂等且不重复计入人生', res.oldInfo);
+    assert(res.det.sameLife && res.det.sameSeedAgain && res.det.distinct >= 4 && res.det.tickSame && res.det.mode === 'free' && res.det.lifeId === '' && res.det.rowsA.length === 0, `同 seed 同状态生成同一身世（自由身未绑定，12 个 seed 覆盖 ${res.det.distinct} 种身世），tick 不自动排期`, res.det);
   }
 
   console.log('\n[7] 命途页卡片、剧本面板、转世交互与 390×844 适配');

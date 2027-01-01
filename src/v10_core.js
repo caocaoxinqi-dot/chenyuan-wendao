@@ -489,7 +489,12 @@ function normalizeTx(s, deltas, meta){
       if(v > 0) v = Math.round(v * difficultyParams(s).reward);
       else if(v < 0) v = -Math.ceil(Math.abs(v) * difficultyParams(s).cost);
     }
-    if(Number.isFinite(v) && v !== 0) out[k] = Math.round(v);
+    v = Math.round(v);
+    if(k === 'heartDemon' && v < 0){
+      const current = Math.max(0, num(s.heartDemon, 0));
+      v = -Math.min(current, Math.abs(v));
+    }
+    if(Number.isFinite(v) && v !== 0) out[k] = v;
   });
   if(source.bag && typeof source.bag === 'object' && !Array.isArray(source.bag)){
     out.bag = {};

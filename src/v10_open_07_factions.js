@@ -929,6 +929,7 @@ function emitFact(s, x, type, worldId, actorIds, data, signature){
     keys.sort((a, b) => num(x.emitted[a], 0) - num(x.emitted[b], 0));
     keys.slice(0, keys.length - 500).forEach(key => { delete x.emitted[key]; });
   }
+  if(type === 'factions.view') x.outbox = x.outbox.filter(f => !f || f.type !== 'factions.view');
   pushCap(x.outbox, fact, MAX_FACTS);
   notifyFact(s, x, fact);
   return fact;
@@ -944,8 +945,28 @@ function maybeEmitViewFact(s, x){
   if(x.publicViewSig === sig) return 0;
   x.publicViewSig = sig;
   x.publicViewAt = nowMonth(s);
+  const factData = {
+    signature:sig,
+    month:pub.month,
+    counts:{
+      factions:pub.factions.length,
+      places:pub.places.length,
+      disputes:pub.disputes.length,
+      treaties:pub.treaties.length
+    },
+    disputes:pub.disputes.slice(0, 12).map(d => ({
+      id:d.id, title:d.title, placeId:d.placeId, stage:d.stage, tension:d.tension,
+      claimantId:d.claimantId, defenderId:d.defenderId, warId:d.warId
+    })),
+    placeAlerts:pub.places.filter(p => p.shortage || !p.open).slice(0, 12).map(p => ({
+      id:p.id, name:p.name, worldId:p.worldId, open:p.open, shortage:p.shortage, ownerId:p.ownerId
+    })),
+    treaties:pub.treaties.slice(0, 8).map(t => ({
+      id:t.id, kind:t.kind, parties:t.parties, until:t.until, disputeId:t.disputeId
+    }))
+  };
   const fact = emitFact(s, x, 'factions.view', 'all', [],
-    Object.assign({ signature:sig }, pub), 'view|' + sig);
+    factData, 'view|' + sig);
   return fact ? 1 : 0;
 }
 

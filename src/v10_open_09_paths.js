@@ -305,15 +305,24 @@ function consume(s, fact){
   s = stateNow(s);
   if(!s) return { ok:false, reason:'no_state', changes:[], facts:[] };
   if(!fact || typeof fact !== 'object' || !fact.id || !fact.type) return { ok:false, reason:'invalid_fact', changes:[], facts:[] };
+  var type = String(fact.type), data = fact.data && typeof fact.data === 'object' ? fact.data : {};
+  var worldRoute = /^worlds\./i.test(type) || /crisis|plague|disaster|gate/i.test(type);
+  var mentorRoute = /^people\./i.test(type) || /mentor|disciple|taught|bond/i.test(type);
+  var warRoute = (/^factions\./i.test(type) && type !== 'factions.view') || /war|battle|duel/i.test(type);
+  var economyRoute = /^economy\./i.test(type) || /material|produce|deduct/i.test(type);
+  var ownRoute = /^paths\./i.test(type);
+  if(!worldRoute && !mentorRoute && !warRoute && !economyRoute && !ownRoute){
+    return { ok:true, consumed:false, handled:false, factId:fact.id, changes:[], facts:[], reason:'ignored' };
+  }
   var p = ensure(s);
   if(p.consumed[fact.id]) return { ok:true, duplicate:true, consumed:false, factId:fact.id, changes:[], facts:[] };
   p.consumed[fact.id] = nowMonth(s);
   trimObj(p.consumed, MAX_CONSUMED);
-  var changes = [], type = String(fact.type), data = fact.data && typeof fact.data === 'object' ? fact.data : {};
-  if(/^worlds\./i.test(type) || /crisis|plague|disaster|gate/i.test(type)){
+  var changes = [];
+  if(worldRoute){
     pushCap(p.worldFacts, { id:fact.id, type:type, month:fact.month || nowMonth(s), worldId:fact.worldId || worldIdOf(s), data:clone(data) || {} }, 30);
     change(changes, 'worldFacts', p.worldFacts.length - 1, p.worldFacts.length, type);
-  } else if(/^people\./i.test(type) || /mentor|disciple|taught|bond/i.test(type)){
+  } else if(mentorRoute){
     pushCap(p.mentorFacts, { id:fact.id, type:type, month:fact.month || nowMonth(s), data:clone(data) || {} }, 30);
     var sch = data.school && schoolDef(String(data.school)) ? String(data.school) : '';
     if(sch && num(data.xp, 0) > 0){
@@ -324,10 +333,10 @@ function consume(s, fact){
       row.lastAt = nowMonth(s);
       change(changes, 'experience.' + sch + '.mentor', row.sources.mentor - int(data.xp, 1, 1, 20), row.sources.mentor, type);
     }
-  } else if(/^factions\./i.test(type) || /war|battle|duel/i.test(type)){
+  } else if(warRoute){
     pushCap(p.warFacts, { id:fact.id, type:type, month:fact.month || nowMonth(s), data:clone(data) || {} }, 30);
     change(changes, 'warFacts', p.warFacts.length - 1, p.warFacts.length, type);
-  } else if(/^economy\./i.test(type) || /material|produce|deduct/i.test(type)){
+  } else if(economyRoute){
     pushCap(p.economyFacts, { id:fact.id, type:type, month:fact.month || nowMonth(s), data:clone(data) || {} }, 30);
     change(changes, 'economyFacts', p.economyFacts.length - 1, p.economyFacts.length, type);
   } else {
@@ -2071,7 +2080,11 @@ function ensureStyles(){
       try {
         var rules = sheets[i].cssRules || [];
         for(var j = 0; j < rules.length; j++){
-          if(rules[j] && rules[j].selectorText && String(rules[j].selectorText).indexOf('.open09-panel') >= 0) return;
+          if(rules[j] && rules[j].selectorText && String(rules[j].selectorText).indexOf('.open09-panel') >= 0){
+            var mark = document.createElement('style'); mark.id = 'open09Styles'; mark.textContent = '';
+            document.head.appendChild(mark);
+            return;
+          }
         }
       } catch(_){ /* 忽略非关键兼容异常 */ }
     }

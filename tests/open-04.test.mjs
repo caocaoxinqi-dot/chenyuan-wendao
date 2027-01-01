@@ -520,7 +520,10 @@ try {
   console.error('UI 测试异常:', e && e.stack || e);
   assert(false, '真实 UI 测试未抛出异常: ' + (e && e.message || e));
 } finally {
-  if(game){ try { await game.close(); } catch(_){} }
+  if(game){
+    try { await Promise.race([game.close(), new Promise(resolve => setTimeout(resolve, 2500))]); } catch(_){}
+  }
 }
 
 finish();
+process.exit(process.exitCode || 0);

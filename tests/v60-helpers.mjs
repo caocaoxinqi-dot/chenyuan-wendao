@@ -125,9 +125,13 @@ export async function openGame(opts){
   await page.waitForSelector('#startGame', { timeout:20000 });
   await page.waitForTimeout(250);
   async function close(){
-    await ctx.close();
-    await browser.close();
-    srv.server.close();
+    const cleanup = Promise.resolve().then(async () => {
+      try { await ctx.close(); } catch(_) {}
+      try { await browser.close(); } catch(_) {}
+      try { srv.server.closeAllConnections?.(); } catch(_) {}
+      try { srv.server.close(); } catch(_) {}
+    });
+    await Promise.race([cleanup, new Promise(resolve => setTimeout(resolve, 2500))]);
   }
   return { root, srv, browser, ctx, page, errors, close };
 }

@@ -2653,7 +2653,16 @@ function offers(s, opts){
   list.forEach(o => { o.score = scoreOffer(s, v, o, now); });
   list.sort((a, b) => b.score - a.score || String(a.id).localeCompare(String(b.id)));
   const limit = Math.max(1, Math.min(20, Number(opts && opts.limit) || 6));
-  return list.slice(0, limit).map(o => clone(o));
+  if(list.length <= limit) return list.map(o => clone(o));
+  const actions = list.filter(o => o.kind === 'action');
+  const others = list.filter(o => o.kind !== 'action');
+  const actionQuota = limit >= 12
+    ? Math.min(14, Math.max(8, actions.length))
+    : Math.max(2, Math.ceil(limit / 2));
+  const picked = actions.slice(0, Math.min(actions.length, actionQuota))
+    .concat(others.slice(0, Math.max(0, limit - Math.min(actions.length, actionQuota))));
+  picked.sort((a, b) => b.score - a.score || String(a.id).localeCompare(String(b.id)));
+  return picked.slice(0, limit).map(o => clone(o));
 }
 
 /* ---------- 执行动作 ---------- */
@@ -3763,9 +3772,18 @@ function mountHtml(s){
   const allRaw = offers(s, { limit:20 });
   const activeKinds = ['thread','old','legacy','tpl','content','world'];
   const mustOffers = allRaw.filter(o => activeKinds.indexOf(o.kind) >= 0);
-  const restOffer = allRaw.find(o => o.baseId === 'action:rest') || null;
-  const otherOffers = allRaw.filter(o => activeKinds.indexOf(o.kind) < 0 && o !== restOffer);
-  const all = mustOffers.concat(restOffer ? [restOffer] : [], otherOffers).slice(0, 10);
+  const actionFound = allRaw.filter(o => o.kind === 'action');
+  const actionPriority = ['action:rest','action:topic','action:homestead','action:work','action:seek','action:travel','action:cultivate','action:learn'];
+  const orderedActions = [];
+  actionPriority.forEach(id => { const hit = actionFound.find(o => o.baseId === id); if(hit) orderedActions.push(hit); });
+  actionFound.forEach(o => { if(orderedActions.indexOf(o) < 0) orderedActions.push(o); });
+  const all = [];
+  const addOffer = o => { if(o && !all.some(x => x.id === o.id)) all.push(o); };
+  mustOffers.slice(0, 2).forEach(addOffer);
+  orderedActions.forEach(addOffer);
+  mustOffers.slice(2).forEach(addOffer);
+  allRaw.forEach(addOffer);
+  all.splice(10);
   const activeThreads = viewData.threads.active;
   const past = viewData.threads.past.slice(-3).reverse();
   const traitsHtml = viewData.traits.slice(0, 6).map(t => '<span class="open03-chip" title="' + E(t.desc) + '">' + E(t.label) + '</span>').join('') || '<span class="open03-muted">尚无显著印记</span>';

@@ -1701,6 +1701,16 @@ function act(s, id, choiceId, ctx){
 function consume(s, fact){
   if(!isCreated(s)) return { ok:false, reason:'not_created', handled:false, changes:[], facts:[] };
   if(!fact || typeof fact !== 'object' || !fact.id) return { ok:false, reason:'bad_fact', handled:false, changes:[], facts:[] };
+  const type = String(fact.type || '');
+  const supported = [
+    'route.closed', 'route.closed.external', 'route.opened', 'route.open',
+    'world.blockade', 'policy.blockade', 'policy.embargo', 'world.embargo',
+    'world.reopen', 'policy.reopen', 'policy.unblockade',
+    'world.disaster', 'world.harvest', 'world.boom', 'world.war', 'world.repair', 'world.aid', 'world.tariff', 'policy.tariff',
+    'faction.conflict', 'world.dispute', 'policy.dispute',
+    'economy.recovered', 'economy.delivered', 'economy.crafted', 'economy.shortage'
+  ];
+  if(supported.indexOf(type) < 0) return { ok:true, handled:false, changes:[], facts:[], reason:'ignored', type:type };
   const o = ensure(s);
   const fid = String(fact.id);
   if(o.inboxIds[fid]) return { ok:true, duplicate:true, handled:false, changes:[], facts:[], reason:'duplicate' };
@@ -1710,7 +1720,6 @@ function consume(s, fact){
   if(o.inbox.length > 80) o.inbox.length = 80;
   const keys = Object.keys(o.inboxIds);
   if(keys.length > 200) keys.slice(0, keys.length - 200).forEach(function(k){ delete o.inboxIds[k]; });
-  const type = String(fact.type || '');
   const data = (fact.data && typeof fact.data === 'object') ? fact.data : {};
   const wid = fact.worldId || data.worldId || data.wid || homeWorld(s);
   const e = E();

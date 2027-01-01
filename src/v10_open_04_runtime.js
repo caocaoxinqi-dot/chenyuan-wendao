@@ -1204,7 +1204,7 @@ function schedule(s, id, ctx){
     try {
       row = V55Story.schedule(s, {
         eventId:'open04_content_event', atMonth:now, key,
-        meta:{ materialId:mat.id, causalKey:'open04:' + mat.id }
+        meta:{ materialId:mat.id, causalKey:'open04:' + mat.id, forced:true }
       });
     } catch(_){ row = null; }
   }

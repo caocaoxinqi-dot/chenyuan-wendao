@@ -11,6 +11,8 @@ let dbPromise = null;
 let dbAvailable = true;
 let readOnly = false;
 let lastError = '';
+let mirrorOk = true;
+let mirrorWarned = false;
 let saveSeq = 0;
 let testFailure = '';
 let baseSave = null;
@@ -158,6 +160,13 @@ function notifyReadOnly(err){
     }
   } catch(_){}
 }
+function notifyMirrorDegraded(err){
+  mirrorOk = false;
+  lastError = 'mirror:' + String((err && err.name) || err || 'quota');
+  if(mirrorWarned) return;
+  mirrorWarned = true;
+  try { if(typeof toast === 'function') toast('本地镜像空间不足，已继续使用 IndexedDB 主存档'); } catch(_){}
+}
 function clearReadOnly(){
   readOnly = false;
   lastError = '';
@@ -210,7 +219,7 @@ function saveNow(){
   defaultV5Plus(state);
   const record = buildRecord(state);
   let lsOk = true, idbOk = true;
-  try { writeMirror(state); }
+  try { writeMirror(state); mirrorOk = true; mirrorWarned = false; }
   catch(_err){
     lsOk = false;
     lastError = String(_err && _err.name || _err || 'quota');
@@ -220,6 +229,7 @@ function saveNow(){
     try { baseSave(); } catch(_){}
   }
   const writeIdb = persistIdb('current', record).then(function(){
+    if(!lsOk) notifyMirrorDegraded(new Error(lastError || 'quota'));
     if(saveSeq % 12 === 0) return rotateBackups(record);
     return true;
   }).catch(function(err){
@@ -229,15 +239,17 @@ function saveNow(){
     return false;
   });
   queue = queue.then(function(){ return writeIdb; });
-  if(!lsOk) notifyReadOnly(new Error(lastError || 'quota'));
   const idbSimulatedFail = (testFailure === 'all' || testFailure === 'idb');
-  return lsOk && !idbSimulatedFail;
+  return !idbSimulatedFail;
 }
 
 function currentStorageStatus(){
   let bytes = 0;
   try { bytes = byteSize(localStorage.getItem(typeof SAVE_KEY !== 'undefined' ? SAVE_KEY : 'chenyuan_wendao_save_v1') || ''); } catch(_){}
-  return {mode: readOnly ? 'readonly' : (dbAvailable ? 'indexeddb+mirror' : 'localStorage'), readOnly, bytes, lastError, idbAvailable:dbAvailable, queued:saveSeq};
+  return {
+    mode: readOnly ? 'readonly' : (dbAvailable ? (mirrorOk ? 'indexeddb+mirror' : 'indexeddb') : 'localStorage'),
+    readOnly, bytes, lastError, idbAvailable:dbAvailable, mirrorOk, queued:saveSeq
+  };
 }
 
 function exportText(s){

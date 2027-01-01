@@ -40,7 +40,15 @@ async function shot(name) {
 try {
   await startFresh(page);
   await page.waitForTimeout(300);
-  await page.evaluate(() => { state.worldSeed = 'fixed-seed'; if (state.v6Life) state.v6Life.seed = 'fixed-seed'; window.__base = JSON.parse(JSON.stringify(state)); });
+  await page.evaluate(() => {
+    state.worldSeed = 'fixed-seed'; if (state.v6Life) state.v6Life.seed = 'fixed-seed';
+    // 创角会随机授予一枚天赋（如「苍天霸血」+90 气血/+26 攻/+12% 暴击）。
+    // 本节断言针对「无天赋的低战力角色」，故固定夹具为无天赋基线，消除随机天赋造成的数值漂移。
+    state.talentsV5 = []; state.talentMastery = {}; state.talentBook = [];
+    const bare = stats(state);
+    state.hp = bare.maxHp; state.mp = bare.maxMp;
+    window.__base = JSON.parse(JSON.stringify(state));
+  });
 
   /* ==================== 1. API、只读与负例 ==================== */
   const basic = await page.evaluate(() => {
@@ -681,9 +689,14 @@ try {
     P.act(s, 'encounter', 'negotiate');
     out.produced = P.outbox(s).map(f => ({ id: f.id, type: f.type, kind: f.data && f.data.kind, act: f.data && f.data.act }));
     const firstFact = P.outbox(s)[0];
+    // 合线后 07 等外部线会在同一段动作里真实投递事实并由 09 纳管计入 consumed；
+    // 幂等断言因此比较「本次 consume 的净增」，而不是整个 consumed 表的绝对值。
+    const consumedBefore = Object.keys(s.open09Paths.consumed || {}).length;
     out.consume1 = P.consume(s, firstFact);
     out.consume2 = P.consume(s, firstFact);
     out.consumedCount = Object.keys(s.open09Paths.consumed || {}).length;
+    out.consumedDelta = out.consumedCount - consumedBefore;
+    out.consumedKeys = Object.keys(s.open09Paths.consumed || {});
     // external facts routing
     const extCrisis = { id: 'worlds.crisis:test-ext', type: 'worlds.crisis', month: 12, worldId: 'qingming', data: { crisis: { id: 'ext-plague', title: '外部黑瘟', severity: 3, locId: 'qingxi' } } };
     out.consumeExt = P.consume(s, extCrisis);
@@ -705,7 +718,7 @@ try {
   });
   const producedTypes = new Set(facts.produced.map(f => f.type));
   rep.assert(['paths.mastered', 'paths.duelEnded', 'paths.legacy'].every(t => producedTypes.has(t)), '真实行动产出 paths.mastered / paths.duelEnded / paths.legacy 事实（突破事实由上一节产出）', facts.produced);
-  rep.assert(facts.consume1.ok && facts.consume1.consumed === true && facts.consume2.ok && facts.consume2.duplicate === true && facts.consume2.consumed === false && facts.consumedCount === 1, 'consume 同一事实幂等，重复消费不重复生效', { first: facts.consume1, second: facts.consume2, consumed: facts.consumedCount });
+  rep.assert(facts.consume1.ok && facts.consume1.consumed === true && facts.consume2.ok && facts.consume2.duplicate === true && facts.consume2.consumed === false && facts.consumedDelta === 1, 'consume 同一事实幂等，重复消费不重复生效', { first: facts.consume1, second: facts.consume2, consumed: facts.consumedCount, delta: facts.consumedDelta, keys: facts.consumedKeys });
   rep.assert(facts.consumeExt.ok && facts.consumeExt.consumed === true && facts.consumeExt2.duplicate === true && facts.crisisAfter.id === 'ext-plague' && facts.crisisAfter.severity === 3 && facts.crisisAfter.required.heal === 3 && facts.crisisAfter.required.qingxin === 1, '外部 worlds.crisis 事实经 consume 纳入地方危机并驱动丹术济世需求', { crisis: facts.crisisAfter, duplicate: facts.consumeExt2 });
   rep.assert(facts.mentorFact.ok && facts.mentorExp.sources.mentor >= 3 && facts.mentorExp.total >= 5 && facts.warFact.ok && facts.economyFact.ok && facts.routed.world >= 1 && facts.routed.mentor >= 1 && facts.routed.war >= 1 && facts.routed.economy >= 1, 'consume 按 world/people/factions/economy 路由，师友事实真实增加流派历练', { exp: facts.mentorExp, routed: facts.routed });
   rep.assert(facts.drain.count === facts.produced.length && facts.drain.remaining === 0 && facts.roundTrip.ok, 'outbox/drainFacts 与 JSON 往返正常，旧存档/状态可读取', { drain: facts.drain, roundTrip: facts.roundTrip });
@@ -862,6 +875,8 @@ try {
   rep.assert(false, '测试执行未抛异常：' + String(err && err.stack || err));
   try { fs.writeFileSync(path.join(reportDir, 'evidence-failure.json'), JSON.stringify({ error: String(err && err.stack || err), partial: evidence }, null, 2), 'utf8'); } catch (_) {}
 } finally {
-  try { await game.close(); } catch (_) {}
+  try { await Promise.race([game.close(), new Promise(resolve => setTimeout(resolve, 2500))]); } catch (_) {}
   rep.finish();
+  process.exit(process.exitCode || 0);
 }
+

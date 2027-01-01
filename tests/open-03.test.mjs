@@ -853,6 +853,7 @@ try {
   console.error('pageerrors', errors.slice(0, 8));
   process.exitCode = 1;
 } finally {
-  await game.close();
+  await Promise.race([game.close().catch(() => {}), new Promise(resolve => setTimeout(resolve, 2500))]);
   finish();
+  process.exit(process.exitCode || 0);
 }

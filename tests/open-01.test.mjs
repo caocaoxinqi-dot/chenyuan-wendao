@@ -46,6 +46,8 @@ try {
 
   await page.evaluate(() => {
     window.__cy01Fresh = function(seed, originId){
+      // 01 的出生账本用例覆盖“主动选择旧人生”路径；默认自由人生由 open-10 跨线验收单独覆盖。
+      window.V10Story.setPendingLife('xian_di_zhuan_shi');
       V34Systems.startFreshCharacter({ name:'测试', originId:originId || 'farm', rootId:'triple', seed:seed, lifeSeed:seed });
       // 夹具：真实王朝供奉身份，跨年由 V3.applyIdentityPeriodicRewards 发放岁俸（不再依赖旧版 V5Guide 误判的 +80 目标奖励）
       state.identities = state.identities || {};
@@ -653,9 +655,14 @@ try {
 
   assert(errors.length === 0, '全流程 0 pageerror' + (errors.length ? '：' + errors.join('; ') : ''));
 } finally {
-  try { await ctx.close(); } catch(_){}
-  try { await browser.close(); } catch(_){}
-  try { srv.server.close(); } catch(_){}
+  const cleanup = Promise.resolve().then(async () => {
+    try { await ctx.close(); } catch(_){}
+    try { await browser.close(); } catch(_){}
+    try { srv.server.closeAllConnections?.(); } catch(_){}
+    try { srv.server.close(); } catch(_){}
+  });
+  await Promise.race([cleanup, new Promise(resolve => setTimeout(resolve, 2500))]);
   console.log(`\nCYOpen01: ${passed} passed, ${failed} failed`);
-  if(failed){ console.error(failures.join('\n')); process.exitCode = 1; }
+  if(failed) console.error(failures.join('\n'));
+  process.exit(failed ? 1 : 0);
 }

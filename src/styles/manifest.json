@@ -50,5 +50,37 @@
   {
     "file": "ux-achievements.css",
     "id": "uxAchievementsStyles"
+  },
+  {
+    "file": "open-01.css",
+    "id": "open01Styles"
+  },
+  {
+    "file": "open-03.css",
+    "id": "open03Styles"
+  },
+  {
+    "file": "open-04.css",
+    "id": "open04Styles"
+  },
+  {
+    "file": "open-05.css",
+    "id": "open05Styles"
+  },
+  {
+    "file": "open-06.css",
+    "id": "open06Styles"
+  },
+  {
+    "file": "open-07.css",
+    "id": "open07Styles"
+  },
+  {
+    "file": "open-08.css",
+    "id": "open08Styles"
+  },
+  {
+    "file": "open-09.css",
+    "id": "open09Styles"
   }
 ]

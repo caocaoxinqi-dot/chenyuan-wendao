@@ -1,0 +1,54 @@
+.o6-panel {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+  padding-bottom: 12px;
+}
+.o6-panel .v10-section-title {
+  min-width: 0;
+}
+.o6-panel .v10-section-title b,
+.o6-panel .v8-card-head b,
+.o6-panel .v8-meta,
+.o6-panel .v10-event b {
+  overflow-wrap: anywhere;
+}
+.o6-person,
+.o6-detail .v8-card,
+.o6-offer {
+  min-width: 0;
+  max-width: 100%;
+}
+.o6-panel .v10-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: stretch;
+}
+.o6-choice {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.o6-choice:disabled {
+  opacity: .55;
+}
+.o6-offer .v8-meta {
+  line-height: 1.5;
+}
+.o6-detail {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+@media (max-width: 420px) {
+  .o6-panel {
+    padding-inline: 0;
+  }
+  .o6-choice {
+    flex: 1 1 100%;
+  }
+}

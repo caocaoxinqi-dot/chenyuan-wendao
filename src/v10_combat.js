@@ -225,6 +225,27 @@ function ensure(s, opts){
     sk.spirit = int(sk.spirit, 0, 0, 999);
     sk.cd = int(sk.cd, 2, 0, 9);
     sk.custom = true;
+    if(sk.experiment && typeof sk.experiment === 'object' && !Array.isArray(sk.experiment)){
+      var ex = sk.experiment;
+      ex.foundation = String(ex.foundation || sk.foundation || sk.school || 'sword').slice(0, 24);
+      ex.circulation = String(ex.circulation || sk.circulation || 'steady').slice(0, 24);
+      ex.trigger = String(ex.trigger || sk.trigger || 'active').slice(0, 32);
+      ex.triggerCap = int(ex.triggerCap, 3, 1, 5);
+      ex.triggerPerTurn = 1;
+      ex.improvements = int(ex.improvements, 0, 0, 3);
+      ex.stabilized = !!ex.stabilized;
+      ex.backlash = clamp(num(ex.backlash, 0), 0, .3);
+      if(ex.costSpec && typeof ex.costSpec === 'object'){
+        ex.costSpec = {
+          mp:int(ex.costSpec.mp, 4, 0, 99), spirit:int(ex.costSpec.spirit, 0, 0, 99),
+          cd:int(ex.costSpec.cd, 1, 0, 9), hpPct:clamp(num(ex.costSpec.hpPct, 0), 0, .3),
+          consumeMark:ex.costSpec.consumeMark && typeof ex.costSpec.consumeMark === 'object' && ex.costSpec.consumeMark.key ? { key:String(ex.costSpec.consumeMark.key).slice(0, 24), amount:int(ex.costSpec.consumeMark.amount, 1, 1, 5) } : null
+        };
+      } else ex.costSpec = null;
+      sk.experiment = ex;
+      sk.foundation = ex.foundation; sk.circulation = ex.circulation; sk.trigger = ex.trigger;
+      sk.costSpec = ex.costSpec; sk.improvements = ex.improvements;
+    }
   });
   trimMap(c.customSkills, 32);
   c.techniques = c.techniques.filter(function(x){ return x && typeof x === 'object' && typeof x.id === 'string'; }).slice(-32);
@@ -285,16 +306,24 @@ function baseStats(s){
   var st = null;
   try { if(typeof stats === 'function') st = stats(s); } catch(_){}
   st = st || {};
+  var gearSt = null;
+  try { if(s && s.v10Craft && root.V10Craft && typeof root.V10Craft.combatStats === 'function'){ var gcs = root.V10Craft.combatStats(s); gearSt = gcs && gcs.stats ? gcs.stats : null; } } catch(_){ /* 忽略非关键兼容异常 */ }
+  var gearHp = gearSt ? Math.max(0, num(gearSt.hp, 0)) : 0;
+  var gearMp = gearSt ? Math.max(0, num(gearSt.mp, 0)) : 0;
+  var gearAtk = gearSt ? Math.max(0, num(gearSt.atk, 0)) : 0;
+  var gearDef = gearSt ? Math.max(0, num(gearSt.def, 0)) : 0;
+  var gearCrit = gearSt ? num(gearSt.crit, 0) : 0;
+  var gearSpeed = gearSt ? num(gearSt.speed, 0) : 0;
   var baseHp = 170 + realm * 40 + layer * 9;
   var baseAtk = 34 + realm * 10 + layer * 2;
   var baseDef = 12 + realm * 4.5 + layer;
-  var maxHp = Math.max(baseHp, int(st.maxHp, 0, 0, MAX_INT));
-  var maxMp = Math.max(72 + realm * 17 + layer * 5, int(st.maxMp, 0, 0, MAX_INT));
+  var maxHp = Math.max(baseHp + gearHp, int(st.maxHp, 0, 0, MAX_INT));
+  var maxMp = Math.max(72 + realm * 17 + layer * 5 + gearMp, int(st.maxMp, 0, 0, MAX_INT));
   var maxSpirit = 38 + realm * 8 + layer * 2 + Math.floor(Math.max(num(s && s.insight, 0), num(s && s.karma && s.karma.insight, 0)) / 6);
-  var atk = Math.max(baseAtk + num(s && s.permaAtk, 0), int(st.atk, 0, 0, MAX_INT));
-  var def = Math.max(baseDef, int(st.def, 0, 0, MAX_INT));
-  var crit = clamp(num(st.crit, .05 + realm * .008), 0, .65);
-  var speed = 14 + realm * 2.1 + layer * .6;
+  var atk = Math.max(baseAtk + gearAtk + num(s && s.permaAtk, 0), int(st.atk, 0, 0, MAX_INT));
+  var def = Math.max(baseDef + gearDef, int(st.def, 0, 0, MAX_INT));
+  var crit = clamp(num(st.crit, .05 + realm * .008) + gearCrit, 0, .75);
+  var speed = 14 + realm * 2.1 + layer * .6 + gearSpeed;
   var powerMod = 1, guardMod = 1;
   try {
     if(root.V8Build && typeof root.V8Build.modifiers === 'function'){
@@ -392,6 +421,7 @@ function normalizeActor(a, fallback){
   a.damageDealt = clamp(int(a.damageDealt, 0, 0, MAX_INT), 0, MAX_INT);
   a.damageTaken = clamp(int(a.damageTaken, 0, 0, MAX_INT), 0, MAX_INT);
   if(typeof a.lastSkill !== 'string') a.lastSkill = '';
+  if(typeof a.lastAction !== 'string') a.lastAction = '';
   if(!a.schoolUses || typeof a.schoolUses !== 'object') a.schoolUses = {};
   a.limitBreakUsed = !!a.limitBreakUsed;
   a.rewindUsed = !!a.rewindUsed;
@@ -426,6 +456,9 @@ function normalizeBattle(s, b){
   if(!Array.isArray(b.player.summoned)) b.player.summoned = [];
   if(!b.loadout) b.loadout = [];
   if(!b.usedExtra) b.usedExtra = false;
+  if(!b.triggerUses || typeof b.triggerUses !== 'object' || Array.isArray(b.triggerUses)) b.triggerUses = {};
+  if(!b.turnTriggerUses || typeof b.turnTriggerUses !== 'object' || Array.isArray(b.turnTriggerUses)) b.turnTriggerUses = {};
+  if(typeof b.nonlethal !== 'boolean') b.nonlethal = !!(b.meta && b.meta.nonlethal);
   if(!b.domain || typeof b.domain !== 'object') b.domain = null;
   if(b.domain) b.domain.turns = clamp(int(b.domain.turns, 0, 0, 6), 0, 6);
   if(!['manual','auto','quick'].includes(b.mode)) b.mode = 'manual';
@@ -654,6 +687,57 @@ function makeLoadout(s, opts){
   if(!out.length) out = c.loadout.slice(0, 12);
   return out;
 }
+function applyOpen09Prep(s, battle, prep){
+  prep = prep || {};
+  var p = battle.player, e = battle.enemy, notes = [];
+  if(!p || !e) return notes;
+  if(prep.scouted){
+    p.crit = clamp(p.crit + .08, 0, .85);
+    p.spirit = Math.min(p.maxSpirit, p.spirit + 8);
+    notes.push('侦察情报：暴击 +8%、神识 +8');
+  }
+  var terrain = String(prep.terrain || '');
+  if(terrain === 'formation'){
+    var sh = Math.round(p.maxHp * .15);
+    p.shield = Math.min(Math.ceil(p.maxHp * 1.5), p.shield + sh);
+    e.baseSpeed = Math.max(1, Math.round(e.baseSpeed * .86)); e.speed = e.baseSpeed;
+    notes.push('阵势地利：开局护盾 +' + sh + '，敌方速度 -14%');
+  } else if(terrain === 'forest'){
+    p.evade = Math.max(p.evade, 1); p.evadeValue = Math.max(p.evadeValue, .24);
+    e.baseAtk = Math.max(1, Math.round(e.baseAtk * .9)); e.atk = e.baseAtk;
+    notes.push('林间地利：开局闪避 24%，敌方攻击 -10%');
+  } else if(terrain === 'narrow'){
+    e.baseAtk = Math.max(1, Math.round(e.baseAtk * .84)); e.atk = e.baseAtk;
+    p.baseDef = Math.round(p.baseDef * 1.12); p.def = p.baseDef;
+    notes.push('狭道地利：敌方攻击 -16%，自身防御 +12%');
+  } else if(terrain === 'water'){
+    e.baseSpeed = Math.max(1, Math.round(e.baseSpeed * .84)); e.speed = e.baseSpeed;
+    p.mp = p.maxMp;
+    notes.push('水泽地利：敌方速度 -16%，灵力回满');
+  } else if(terrain === 'city'){
+    p.baseDef = Math.round(p.baseDef * 1.1); p.def = p.baseDef;
+    e.baseDef = Math.max(0, Math.round(e.baseDef * .9)); e.def = e.baseDef;
+    notes.push('城坊地利：自身防御 +10%，敌方防御 -10%');
+  }
+  if(prep.ally){
+    var summon = addSummon(battle, p, { name:String(prep.allyName || '同行护法').slice(0, 20), hp:.18, atk:.5, turns:4 });
+    if(summon) notes.push('同伴助战：' + summon.name + '入场协战 4 回合');
+  }
+  var hasHealPrep = !!((prep.items && prep.items.healPill) || prep.item === 'healPill');
+  var hasFuzhiPrep = !!((prep.items && prep.items.fuzhi) || prep.item === 'fuzhi');
+  if(hasHealPrep){
+    p.maxPills = clamp(p.maxPills + 1, 0, 12);
+    notes.push('备药：本场可服丹次数 +1');
+  }
+  if(hasFuzhiPrep){
+    var sh2 = Math.round(p.maxHp * .1);
+    p.shield = Math.min(Math.ceil(p.maxHp * 1.5), p.shield + sh2);
+    notes.push('符箓：开局护盾 +' + sh2);
+  }
+  if(prep.nonlethal){ battle.nonlethal = true; notes.push('留手约定：本场以制服为止'); }
+  if(notes.length){ addLog(battle, 'good', '战前准备生效：' + notes.join('；') + '。'); battle.prepNotes = notes; }
+  return notes;
+}
 function start(s, opts){
   s = stateNow(s);
   opts = opts || {};
@@ -700,6 +784,14 @@ function start(s, opts){
   };
   if(enemy.config.rules && enemy.config.rules.dodge) enemy.evadeValue = clamp(num(enemy.config.rules.dodge, 0), 0, .45);
   bindOwner(battle, s);
+  var o9prep = opts.open09Prep || null;
+  if(!o9prep && s.open09Paths && s.open09Paths.prep && typeof s.open09Paths.prep === 'object'){
+    o9prep = clone(s.open09Paths.prep);
+    try { s.open09Paths.prep = null; } catch(_){ /* 忽略非关键兼容异常 */ }
+  }
+  if(o9prep && typeof o9prep === 'object') applyOpen09Prep(s, battle, o9prep);
+  try { if(s.open09Paths && s.open09Paths.prep) s.open09Paths.prep = null; } catch(_){ /* 忽略非关键兼容异常 */ }
+  if(opts.nonlethal || (opts.meta && opts.meta.nonlethal)) battle.nonlethal = true;
   battle.preview = planIntent(battle);
   addLog(battle, 'sys', (enemy.isBoss ? '首领战' : '战斗') + '开始：' + player.name + ' 对阵 ' + enemy.name + '。');
   if(enemy.config.signature) addLog(battle, 'warn', '侦察情报：' + enemy.config.signature + '。' + (enemy.config.scout && enemy.config.scout.weakness ? enemy.config.scout.weakness : ''));
@@ -846,6 +938,21 @@ function revivePlayer(b){
     pushReplay(b, { action:'revive', text:'借尸还魂触发' });
     return true;
   }
+  if(p.hp <= 0){
+    try {
+      var owner = ownerOf(b);
+      if(owner && root.V10Craft && typeof root.V10Craft.onLethal === 'function'){
+        var guard = root.V10Craft.onLethal(owner);
+        if(guard && guard.saved){
+          p.hp = 1;
+          p.statuses = p.statuses.filter(function(st){ return num(st.value, 0) >= 0 && !st.dot; });
+          addLog(b, 'good', (guard.msg || '护身法宝替你挡下致命一击') + '，气血保留 1 点。');
+          pushReplay(b, { action:'lethalGuard', name:guard.name || '护身法宝' });
+          return true;
+        }
+      }
+    } catch(_){ /* 忽略非关键兼容异常 */ }
+  }
   return false;
 }
 function applyRawLoss(b, target, amount, opts){
@@ -921,6 +1028,25 @@ function calcDamage(b, source, target, op, ctx){
   if(op.shieldBonus && target.shield > 0) power *= 1 + num(op.shieldBonus, 0);
   if(source === b.player && b.actionCharge > 1 && op.p > 0 && (skill || ctx.basic !== false)){
     power *= b.actionCharge;
+  }
+  if(skill && skill.experiment && typeof skill.experiment === 'object'){
+    var ex = skill.experiment, mult = 1;
+    var circ = String(ex.circulation || skill.circulation || 'steady');
+    var trig = String(ex.trigger || skill.trigger || 'active');
+    if(circ === 'steady') mult *= .94;
+    else if(circ === 'reverse') mult *= 1.18;
+    else if(circ === 'cycling') mult *= 1.04;
+    else if(circ === 'resonant') mult *= (source && source.schoolUses && Object.keys(source.schoolUses).length >= 2 ? 1.16 : 1.04);
+    else if(circ === 'explosive') mult *= 1.32;
+    if(trig === 'enemyCharging') mult *= 1.2;
+    else if(trig === 'enemyWeak') mult *= 1.22;
+    else if(trig === 'lowHp') mult *= 1.16;
+    else if(trig === 'afterGuard') mult *= 1.18;
+    else if(trig === 'enemyMarked') mult *= 1.16;
+    else mult *= 1.04;
+    if(ex.stabilized) mult *= 1.05;
+    mult *= 1 + Math.min(.15, int(ex.improvements, 0, 0, 3) * .05);
+    power *= mult;
   }
   var raw = base * power * damageDoneMult(b, source, school);
   var combineIgnore = Math.max(num(op.pierce, 0), num(op.ignoreDef, 0));
@@ -1728,6 +1854,14 @@ function finishBattle(s, b, status, reason){
       try { arenaCompletion = root.V9Arena.completeV10Challenge(s, b, status); }
       catch(_){ arenaCompletion = { ok:false, msg:'天骄榜结算失败' }; }
     }
+    if(win && s.v10Craft && !(b.meta && (b.meta.deferReward || b.meta.source === 'rehearsal' || b.meta.source === 'simulation'))){
+      try {
+        if(root.V10Craft && typeof root.V10Craft.onBattleWin === 'function'){
+          var cw = root.V10Craft.onBattleWin(s, { power:Math.max(1, Math.round((p.damageDealt || 0) / Math.max(1, b.turn))) });
+          if(cw && cw.ok && cw.msg) rewards.gains.push(cw.msg);
+        }
+      } catch(_){ /* 忽略非关键兼容异常 */ }
+    }
   }
   if(!(b.meta && b.meta.persistHp === false)){
     s.hp = Math.max(1, int(p.hp, 1, 1, MAX_INT));
@@ -1736,6 +1870,7 @@ function finishBattle(s, b, status, reason){
   var result = {
     ok:true, id:b.id, battleId:b.id, win:win, status:status, reason:b.reason,
     turns:b.turn, acts:b.acts, mode:b.mode, duplicate:duplicate,
+    nonlethal:!!(b.nonlethal || (b.meta && b.meta.nonlethal)), prepNotes:Array.isArray(b.prepNotes) ? b.prepNotes.slice() : [],
     enemy:{ id:e.id, bossId:e.bossId || '', name:e.name, isBoss:!!e.isBoss, phase:1 + e.phaseIndex, phases:e.config.phases ? e.config.phases.length + 1 : 1, rewindUsed:!!e.rewindUsed, berserkUsed:!!e.berserkUsed },
     player:{ hp:p.hp, maxHp:p.maxHp, mp:p.mp, maxMp:p.maxMp, spirit:p.spirit, damageDealt:p.damageDealt, healedTotal:p.healedTotal },
     rewards:rewards.gains, legacy:legacy, arena:arenaCompletion,
@@ -1761,6 +1896,7 @@ function finishBattle(s, b, status, reason){
   }
   c.lastResult = clone(hist);
   c.battle = null;
+  try { if(root.CYOpen && root.CYOpen.paths && typeof root.CYOpen.paths.onBattleFinished === 'function') root.CYOpen.paths.onBattleFinished(s, b, result); } catch(_){ /* 忽略非关键兼容异常 */ }
   return result;
 }
 function checkBattleEnd(b){
@@ -1770,6 +1906,64 @@ function checkBattleEnd(b){
   return false;
 }
 
+function experimentCost(skill){
+  if(!skill || !skill.experiment || typeof skill.experiment !== 'object') return null;
+  var ex = skill.experiment, cs = ex.costSpec || {};
+  var mp = cs.mp !== undefined && cs.mp !== null ? int(cs.mp, skill.mp, 0, 99) : clamp(int(skill.mp, 4, 0, 99), 0, 99);
+  var spirit = cs.spirit !== undefined && cs.spirit !== null ? int(cs.spirit, skill.spirit, 0, 99) : clamp(int(skill.spirit, 0, 0, 99), 0, 99);
+  var cd = cs.cd !== undefined && cs.cd !== null ? int(cs.cd, skill.cd, 1, 9) : clamp(int(skill.cd, 2, 1, 9), 1, 9);
+  var hpPct = clamp(num(cs.hpPct, 0), 0, .3);
+  var consumeMark = cs.consumeMark && cs.consumeMark.key ? { key:String(cs.consumeMark.key).slice(0, 24), amount:clamp(int(cs.consumeMark.amount, 1, 1, 5), 1, 5) } : null;
+  var circ = String(ex.circulation || skill.circulation || 'steady');
+  var trig = String(ex.trigger || skill.trigger || 'active');
+  if(circ === 'steady'){ mp = Math.max(0, mp - 2); spirit = Math.max(0, spirit - 1); cd = Math.max(1, cd - 1); }
+  else if(circ === 'reverse'){ hpPct = clamp(hpPct + .04, 0, .3); cd = Math.max(1, cd); }
+  else if(circ === 'cycling'){ mp = Math.max(0, mp - 1); spirit = Math.max(0, spirit - 1); }
+  else if(circ === 'explosive'){ hpPct = clamp(hpPct + .05, 0, .3); cd = clamp(cd + 1, 1, 9); }
+  var imp = int(ex.improvements, 0, 0, 3);
+  if(imp >= 1){ mp = Math.max(0, mp - 2); hpPct = Math.max(0, hpPct - .02); }
+  if(imp >= 3) spirit = Math.max(0, spirit - 1);
+  var backlash = ex.backlash !== undefined && ex.backlash !== null ? clamp(num(ex.backlash, 0), 0, .3) : (circ === 'reverse' && !ex.stabilized ? .03 : (circ === 'explosive' && !ex.stabilized ? .02 : 0));
+  var cap = clamp(int(ex.triggerCap, 3, 1, 5), 1, 5);
+  return { mp:mp, spirit:spirit, cd:cd, hpPct:hpPct, consumeMark:consumeMark, circulation:circ, trigger:trig, triggerCap:cap, backlash:backlash, improvements:imp };
+}
+function experimentTriggerOk(s, b, skill, ex){
+  ex = ex || skill.experiment || {};
+  var p = b && b.player, e = b && b.enemy;
+  if(!p || !e) return { ok:true };
+  var trig = String(ex.trigger || skill.trigger || 'active');
+  if(trig === 'enemyCharging'){
+    var charging = !!e.charging || (e.intent && (e.intent.type === 'burst' || e.intent.type === 'charge'));
+    return charging ? { ok:true } : { ok:false, reason:'需敌方正在蓄力或即将爆发时才能触发' };
+  }
+  if(trig === 'enemyWeak'){
+    return (e.weak && num(e.weak.turns, 0) > 0) ? { ok:true } : { ok:false, reason:'需敌方破绽暴露时才能触发' };
+  }
+  if(trig === 'lowHp'){
+    return (p.hp / Math.max(1, p.maxHp) <= .4) ? { ok:true } : { ok:false, reason:'需自身气血不高于四成时才能触发' };
+  }
+  if(trig === 'afterGuard'){
+    return num(p.guard, 0) > 0 ? { ok:true } : { ok:false, reason:'需先守御（护盾/反击架势）后才能触发' };
+  }
+  if(trig === 'enemyMarked'){
+    var key = String(ex.markKey || '');
+    var has = key ? num(e.marks[key], 0) > 0 : Object.keys(e.marks || {}).some(function(k){ return num(e.marks[k], 0) > 0; });
+    return has ? { ok:true } : { ok:false, reason:'需敌方身上带有印记时才能触发' };
+  }
+  return { ok:true };
+}
+function experimentBlockReason(s, b, skill){
+  if(!skill || !skill.experiment || typeof skill.experiment !== 'object') return { ok:true };
+  var cost = experimentCost(skill);
+  var cap = cost.triggerCap;
+  if(b && b.triggerUses && int(b.triggerUses[skill.id], 0, 0, 99) >= cap) return { ok:false, reason:'本场触发已达上限（' + cap + ' 次）' };
+  if(b && b.turnTriggerUses && int(b.turnTriggerUses[skill.id + ':' + b.turn], 0, 0, 99) >= 1) return { ok:false, reason:'本回合已触发过「' + skill.name + '」' };
+  var trig = experimentTriggerOk(s, b, skill, skill.experiment);
+  if(!trig.ok) return trig;
+  if(b && cost.hpPct > 0 && b.player.hp <= Math.round(b.player.maxHp * cost.hpPct) + 1) return { ok:false, reason:'气血不足以支付血祭代价' };
+  if(b && cost.consumeMark && num(b.player.marks[cost.consumeMark.key], 0) < cost.consumeMark.amount) return { ok:false, reason:'缺少「' + cost.consumeMark.key + '」印记' };
+  return { ok:true };
+}
 function alchemyCostOk(s, p, skill){
   var ops = skill && Array.isArray(skill.ops) ? skill.ops : [];
   for(var i = 0; i < ops.length; i++){
@@ -1791,16 +1985,30 @@ function skillHasDamage(skill){
 function useSkill(s, b, skill){
   var p = b.player, e = b.enemy, c = ensure(s);
   if(!skill) return { ok:false, msg:'未找到这门技能' };
-  var mpCost = clamp(int(skill.mp, 0, 0, 999), 0, 999);
-  var spiritCost = clamp(int(skill.spirit, 0, 0, 999), 0, 999);
+  var exCost = experimentCost(skill);
+  var mpCost = exCost ? exCost.mp : clamp(int(skill.mp, 0, 0, 999), 0, 999);
+  var spiritCost = exCost ? exCost.spirit : clamp(int(skill.spirit, 0, 0, 999), 0, 999);
+  var cdBase = exCost ? exCost.cd : clamp(int(skill.cd, 0, 0, 9), 0, 9);
+  if(skill.experiment){
+    var block = experimentBlockReason(s, b, skill);
+    if(!block.ok) return { ok:false, msg:block.reason || '触发条件未满足' };
+  }
   if(p.mp < mpCost) return { ok:false, msg:'灵力不足（需 ' + mpCost + '）' };
   if(p.spirit < spiritCost) return { ok:false, msg:'神识不足（需 ' + spiritCost + '）' };
   if(num(p.cds[skill.id], 0) > 0) return { ok:false, msg:'「' + skill.name + '」尚在冷却（' + p.cds[skill.id] + ' 回合）' };
   if(!alchemyCostOk(s, p, skill)) return { ok:false, msg:'丹元与丹药不足，无法支付该技能消耗' };
   p.mp = clamp(p.mp - mpCost, 0, p.maxMp);
   p.spirit = clamp(p.spirit - spiritCost, 0, p.maxSpirit);
+  var selfDamage = 0;
+  if(exCost){
+    if(exCost.hpPct > 0){
+      selfDamage = Math.max(1, Math.round(p.maxHp * exCost.hpPct));
+      applyRawLoss(b, p, selfDamage, { trueDamage:true, noReflect:true });
+    }
+    if(exCost.consumeMark) consumeMark(p, exCost.consumeMark.key, exCost.consumeMark.amount);
+  }
   var tax = b.enemy.config && b.enemy.config.rules ? clamp(int(b.enemy.config.rules.cooldownTax, 0, 0, 2), 0, 2) : 0;
-  if(num(skill.cd, 0) > 0 || tax > 0) p.cds[skill.id] = clamp(int(skill.cd, 0, 0, 9) + tax, 0, 11);
+  if(cdBase > 0 || tax > 0) p.cds[skill.id] = clamp(cdBase + tax, 0, 11);
   if(skillHasDamage(skill) && p.charge > 0){
     b.actionCharge = 1 + p.charge * .45;
     p.charge = 0;
@@ -1808,11 +2016,28 @@ function useSkill(s, b, skill){
   var level = skill.custom ? int(skill.level, 1, 1, 10) : skillLevel(s, skill.id);
   var ctx = { skill:skill, school:skill.school || 'sword', level:level, basic:false };
   var out = applyOps(b, p, e, skill.ops, ctx);
+  if(exCost){
+    if(!b.triggerUses || typeof b.triggerUses !== 'object') b.triggerUses = {};
+    if(!b.turnTriggerUses || typeof b.turnTriggerUses !== 'object') b.turnTriggerUses = {};
+    b.triggerUses[skill.id] = clamp(int(b.triggerUses[skill.id], 0, 0, 99) + 1, 0, 99);
+    b.turnTriggerUses[skill.id + ':' + b.turn] = clamp(int(b.turnTriggerUses[skill.id + ':' + b.turn], 0, 0, 99) + 1, 0, 99);
+    if(exCost.circulation === 'cycling' && exCost.trigger !== 'active'){
+      p.mp = clamp(p.mp + 2, 0, p.maxMp); p.spirit = clamp(p.spirit + 1, 0, p.maxSpirit);
+      addLog(b, 'good', '周天回环：触发成功，返还 2 灵力与 1 神识。');
+    }
+    if(exCost.backlash > 0 && p.hp > 1){
+      var backlash = Math.max(1, Math.min(p.hp - 1, Math.round(p.maxHp * exCost.backlash)));
+      applyRawLoss(b, p, backlash, { trueDamage:true, noReflect:true });
+      selfDamage += backlash;
+      if(s) s.heartDemon = clamp(int(s.heartDemon, 0, 0, 100) + 1, 0, 100);
+      addLog(b, 'warn', '逆运反噬：「' + skill.name + '」令你额外承受 ' + backlash + ' 点伤害，心魔 +1。');
+    }
+  }
   p.lastSkill = skill.id;
   p.schoolUses[skill.school] = clamp(num(p.schoolUses[skill.school], 0) + 1, 0, 999);
   addLog(b, 'skill', '你施展「' + skill.name + '」' + (out.damage ? '，造成 ' + out.damage + ' 点伤害' : '') + (out.healed ? '，回复 ' + out.healed + ' 气血' : '') + '。');
-  pushReplay(b, { action:'skill', skillId:skill.id, name:skill.name, school:skill.school, damage:out.damage, healed:out.healed, cost:{ mp:mpCost, spirit:spiritCost } });
-  return { ok:true, skill:skill.id, name:skill.name, damage:out.damage, healed:out.healed, effects:out.effects };
+  pushReplay(b, { action:'skill', skillId:skill.id, name:skill.name, school:skill.school, damage:out.damage, healed:out.healed, cost:{ mp:mpCost, spirit:spiritCost, hpPct:exCost ? exCost.hpPct : 0 }, selfDamage:selfDamage });
+  return { ok:true, skill:skill.id, name:skill.name, damage:out.damage, healed:out.healed, selfDamage:selfDamage, effects:out.effects, cost:{ mp:mpCost, spirit:spiritCost } };
 }
 function pillInventory(s){
   var bag = s && s.bag ? s.bag : {};
@@ -2027,7 +2252,8 @@ function action(s, a, b, c){
   } else if(act === 'flee'){
     var fleeBlocked = e.config && e.config.rules && e.config.rules.noFlee;
     var chance = fleeBlocked ? 0 : clamp(.5 + (statOf(battle, p, 'speed') - statOf(battle, e, 'speed')) * .012 - (e.isBoss ? .28 : 0), .08, .9);
-    var gotAway = chance > 0 && roll(battle, 'flee') < chance;
+    var open09Flee = !!(battle.meta && /^open09\./.test(String(battle.meta.source || '')));
+    var gotAway = chance > 0 && (open09Flee || roll(battle, 'flee') < chance);
     if(gotAway){
       var fr = finishBattle(s, battle, 'fled', 'escaped');
       response.ok = true;
@@ -2056,6 +2282,8 @@ function action(s, a, b, c){
     response.action = act === 'burst' ? 'burst' : 'skill';
     response.skill = sk.id; response.skillName = sk.name;
     response.damage = used.damage; response.healed = used.healed;
+    response.selfDamage = used.selfDamage || 0;
+    response.cost = used.cost || null;
     response.text = '你施展「' + sk.name + '」' + (used.damage ? '，造成 ' + used.damage + ' 点伤害' : '') + (used.healed ? '，回复 ' + used.healed + ' 气血' : '') + '。';
   } else {
     return fail('没有这种战斗操作：' + rawAct);
@@ -2086,8 +2314,11 @@ function autoChoose(s, b){
   }
   var skills = availableSkills(s, b), best = null, bestScore = 105;
   skills.forEach(function(sk){
-    if(num(p.cds[sk.id], 0) > 0 || p.mp < num(sk.mp, 0) || p.spirit < num(sk.spirit, 0) || !alchemyCostOk(s, p, sk)) return;
-    var score = -num(sk.mp, 0) * .35 - num(sk.spirit, 0) * .8, hasHeal = false, hasDamage = false;
+    var exCost = experimentCost(sk);
+    var mpNeed = exCost ? exCost.mp : num(sk.mp, 0), spNeed = exCost ? exCost.spirit : num(sk.spirit, 0);
+    if(num(p.cds[sk.id], 0) > 0 || p.mp < mpNeed || p.spirit < spNeed || !alchemyCostOk(s, p, sk)) return;
+    if(sk.experiment && !experimentBlockReason(s, b, sk).ok) return;
+    var score = -mpNeed * .35 - spNeed * .8, hasHeal = false, hasDamage = false;
     (sk.ops || []).forEach(function(op){
       if(!op) return;
       if(op.t === 'damage'){
@@ -2218,11 +2449,15 @@ function availableActions(s, ref){
     { id:'flee', name:'逃跑', kind:'escape', usable:true }
   ];
   availableSkills(s, b).forEach(function(sk){
-    var cd = num(p.cds[sk.id], 0), mpOk = p.mp >= num(sk.mp, 0), spOk = p.spirit >= num(sk.spirit, 0), alOk = alchemyCostOk(s, p, sk);
+    var exCost = experimentCost(sk);
+    var mpNeed = exCost ? exCost.mp : num(sk.mp, 0), spNeed = exCost ? exCost.spirit : num(sk.spirit, 0);
+    var cd = num(p.cds[sk.id], 0), mpOk = p.mp >= mpNeed, spOk = p.spirit >= spNeed, alOk = alchemyCostOk(s, p, sk);
+    var block = sk.experiment ? experimentBlockReason(s, b, sk) : { ok:true };
     base.push({
       id:sk.id, name:sk.name, kind:sk.ultimate ? 'ultimate' : 'skill', school:sk.school,
-      usable:!cd && mpOk && spOk && alOk, cd:cd, cost:{ mp:num(sk.mp, 0), spirit:num(sk.spirit, 0) },
-      desc:sk.desc, ultimate:!!sk.ultimate
+      usable:!cd && mpOk && spOk && alOk && block.ok, cd:cd, cost:{ mp:mpNeed, spirit:spNeed },
+      desc:block.ok ? sk.desc : (block.reason || sk.desc), ultimate:!!sk.ultimate, blockReason:block.ok ? '' : block.reason,
+      experimental:!!sk.experiment, triggerCap:exCost ? exCost.triggerCap : 0, triggerUses:b.triggerUses ? int(b.triggerUses[sk.id], 0, 0, 99) : 0
     });
   });
   return base;
@@ -2355,6 +2590,25 @@ function createCustom(s, spec, opts){
     ops:ops, tags:['custom'].concat(spec.traits || []), ultimate:ultimate, custom:true,
     level:1, mutated:!!spec.mutated, traits:(spec.traits || []).slice(0, 6), createdAt:nowMonth(s)
   };
+  if(spec.experiment && typeof spec.experiment === 'object' && !Array.isArray(spec.experiment)){
+    var ex = clone(spec.experiment) || {};
+    ex.foundation = String(ex.foundation || spec.foundation || school).slice(0, 24);
+    ex.circulation = String(ex.circulation || spec.circulation || 'steady').slice(0, 24);
+    ex.trigger = String(ex.trigger || spec.trigger || 'active').slice(0, 32);
+    ex.triggerCap = int(ex.triggerCap, 3, 1, 5);
+    ex.triggerPerTurn = 1;
+    ex.improvements = int(ex.improvements, 0, 0, 3);
+    ex.stabilized = !!ex.stabilized;
+    ex.backlash = clamp(num(ex.backlash, 0), 0, .3);
+    if(ex.costSpec && typeof ex.costSpec === 'object'){
+      ex.costSpec = { mp:int(ex.costSpec.mp, 4, 0, 99), spirit:int(ex.costSpec.spirit, 0, 0, 99), cd:int(ex.costSpec.cd, 1, 1, 9), hpPct:clamp(num(ex.costSpec.hpPct, 0), 0, .3), consumeMark:ex.costSpec.consumeMark && ex.costSpec.consumeMark.key ? { key:String(ex.costSpec.consumeMark.key).slice(0, 24), amount:int(ex.costSpec.consumeMark.amount, 1, 1, 5) } : null };
+    } else ex.costSpec = null;
+    skill.experiment = ex;
+    skill.foundation = ex.foundation; skill.circulation = ex.circulation; skill.trigger = ex.trigger;
+    skill.costSpec = ex.costSpec; skill.improvements = ex.improvements;
+    if(ex.costSpec){ skill.mp = ex.costSpec.mp; skill.spirit = ex.costSpec.spirit; skill.cd = ex.costSpec.cd; }
+    skill.sourceIds = (spec.sourceIds || []).slice(0, 4);
+  }
   c.customSkills[id] = skill;
   c.loadout = c.loadout.slice(0, 11).concat([id]);
   c.techniques.push({ id:'tech_' + id, skillId:id, name:name, school:school, sourceIds:(spec.sourceIds || []).slice(), traits:skill.traits.slice(), mutated:!!spec.mutated, ultimate:ultimate, level:1, at:nowMonth(s) });
@@ -2460,7 +2714,8 @@ function repair(s, fragmentId, opts){
   if(frag.parts < frag.need) return { ok:true, repaired:false, fragment:frag, text:'残卷补至 ' + frag.parts + '/' + frag.need + '，尚缺 ' + (frag.need - frag.parts) + ' 段。' };
   var made = createCustom(s, {
     name:opts.name || frag.name.replace(/残卷$/, '完整篇'), school:frag.school, ops:frag.ops,
-    sourceIds:frag.sourceIds, traits:frag.traits, desc:'由残卷补全而成的原创神通。'
+    sourceIds:frag.sourceIds, traits:frag.traits, experiment:frag.experiment || null,
+    desc:'由残卷补全而成的原创神通。'
   });
   if(made.ok){ delete c.fragments[fragmentId]; made.repaired = true; made.fragmentId = fragmentId; made.text = '残卷补全，重现神通「' + made.skill.name + '」！'; }
   return made;
@@ -2991,7 +3246,7 @@ function hubPanelHtml(s){
   var ts = tribulationStatus(s);
   return '<section class="v10-combat-hub"><div class="v8-card"><div class="v8-card-head"><b>一剑开天 · 策略回合战斗</b><span>' + c.history.length + ' 场战录</span></div>' +
     '<div class="v8-note">手动、自动、快速结算共用同一套规则。蓄力大招先预警，破招可打断并暴露弱点；每场治疗、丹药、定身和回合数都有上限。</div>' +
-    '<div class="v8-actions"><button type="button" class="v8-btn primary" data-v10start="sparring">开始试剑</button><button type="button" class="v8-btn" data-v10quick="boss_01">快速挑战赤霄剑傀</button><button type="button" class="v8-btn" data-v10trib="start">开始渡劫</button></div></div>' +
+    '<div class="v8-actions"><button type="button" class="v8-btn primary" data-v10start="sparring">开始试剑</button><button type="button" class="v8-btn" data-v10quick="boss_01">快速挑战赤霄剑傀</button><button type="button" class="v8-btn" data-v10trib="start">开始渡劫</button><button type="button" class="v8-btn primary" data-v10paths="1">道途 · 自创与飞升</button></div></div>' +
     '<div class="v8-section-head"><b>十二流派</b><span>每派 10 门，可混修</span></div>' + schoolHtml +
     '<div class="v8-section-head"><b>三十首领</b><span>可先侦察再开战</span></div><div class="v8-choice-grid">' + bossHtml + '</div>' +
     '<div class="v8-section-head"><b>天劫与恢复</b><span>' + (ts.sanxian && ts.sanxian.active ? '散仙道已开' : '五重渡劫') + '</span></div>' +
@@ -3037,14 +3292,18 @@ function refreshPanel(s){
 }
 function handleClick(ev){
   var target = ev && ev.target;
-  var el = target && target.closest ? target.closest('[data-v10start],[data-v10quick],[data-v10act],[data-v10auto],[data-v10save],[data-v10trib],[data-v10tribact],[data-v10learn]') : null;
+  var el = target && target.closest ? target.closest('[data-v10start],[data-v10quick],[data-v10act],[data-v10auto],[data-v10save],[data-v10trib],[data-v10tribact],[data-v10learn],[data-v10paths]') : null;
   if(!el || el.disabled) return;
   if(ev.preventDefault){ ev.preventDefault(); ev.stopPropagation(); if(ev.stopImmediatePropagation) ev.stopImmediatePropagation(); }
   var s = stateNow();
   if(!s) return;
   var res = null, id = el.getAttribute('data-v10start') || el.getAttribute('data-v10quick') || el.getAttribute('data-v10learn') || '';
   try {
-    if(el.hasAttribute('data-v10start')) res = start(s, id === 'sparring' ? {} : { bossId:id });
+    if(el.hasAttribute('data-v10paths')){
+      if(root.CYOpen && root.CYOpen.paths && typeof root.CYOpen.paths.openPanel === 'function'){ root.CYOpen.paths.openPanel(s); res = { ok:true }; }
+      else res = { ok:false, msg:'道途系统尚未载入' };
+    }
+    else if(el.hasAttribute('data-v10start')) res = start(s, id === 'sparring' ? {} : { bossId:id });
     else if(el.hasAttribute('data-v10quick')) res = quickResolve(s, { bossId:id });
     else if(el.hasAttribute('data-v10act')){
       var act = el.getAttribute('data-v10act') || 'attack';

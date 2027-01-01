@@ -880,6 +880,11 @@ function createSect(s, cfg, opts){
   pushHistory(s, x, { kind:'found', title:'山门初立', text:profile.name + '在' + SITE[profile.site].name + '开山立宗，以“' + profile.motto + '”为祖训。', gains:['山门大殿','开山大弟子：' + (core ? core.name : special.name)] });
   echo(s, 'v10_found_' + profile.name, '宗门初立', profile.name + '在' + SITE[profile.site].name + '立下山门，山门气运开始汇聚。', 8);
   syncCompat(s, x);
+  try {
+    if(window.V10Factions && typeof window.V10Factions.onSectCreated === 'function'){
+      window.V10Factions.onSectCreated(s);
+    }
+  } catch(_){}
   return { ok:true, text:profile.name + ' 山门已立。', profile:clone(profile), cost, core:core ? clone(core) : null };
 }
 function addPlayerWorldFaction(s, x){
@@ -1794,6 +1799,11 @@ function abdicate(s, mode, heirId){
   x.politics.stability = clamp(x.politics.stability + (x.politics.heirId === heir.id ? 5 : 1), 0, 100);
   x.resources.legitimacy = clamp(x.resources.legitimacy + 2, 0, 100);
   pushHistory(s, x, { kind:'abdicate', title:'宗主退位', text:'你退居' + x.politics.playerRole + '，' + heir.name + '接掌宗主之位。山门仍会按月自行运转。', gains:['继承人：' + heir.name], costs:[] });
+  try {
+    if(window.V10Factions && typeof window.V10Factions.onSectAbdicate === 'function'){
+      window.V10Factions.onSectAbdicate(s, { heir:clone(heir), mode:chosenMode, at:nowMonth(s) });
+    }
+  } catch(_){}
   return { ok:true, text:'你已退居' + x.politics.playerRole + '，' + heir.name + '继任宗主。', heir:clone(heir), mode:chosenMode };
 }
 function takeBackPower(s){
@@ -1962,6 +1972,14 @@ function diplomacy(s, targetId, action, payload){
     if(delta) updateV8Politics(s, x, f, delta);
     diplomacyHistory(s, x, targetId, act, text, delta);
     pushHistory(s, x, { kind:'diplomacy', title:'外交 · ' + f.name, text, gains:gains || [], costs:costs || [] });
+    try {
+      if(window.V10Factions && typeof window.V10Factions.bridgeLegacyDiplomacy === 'function'){
+        window.V10Factions.bridgeLegacyDiplomacy(s, targetId, act, payload, {
+          relation:row.relation, ally:!!row.ally, status:row.status, truceUntil:row.truceUntil,
+          protection:!!row.protection, marriage:!!row.marriage, intelKnown:!!row.intelKnown
+        });
+      }
+    } catch(_){}
     return Object.assign({ ok:true, text, relation:row.relation, status:row.status, gains:gains || [], costs:costs || [] }, extra || {});
   };
   if(act === 'envoy' || act === 'improve' || act === 'gift' || act === 'offer'){
@@ -2429,6 +2447,13 @@ function tickWorld(s, now){
   if(!x) return 0;
   const w = ensureWorld(x, s);
   const target = Math.max(1, round(now, nowMonth(s)));
+  if(window.V10Factions && typeof window.V10Factions.tickWorld === 'function'){
+    const from = w.lastTick;
+    const changed = window.V10Factions.tickWorld(s, target);
+    w.lastTick = Math.max(w.lastTick, Math.min(target, from + 239));
+    refreshWorldStats(w);
+    return changed;
+  }
   if(w.lastTick >= target) return 0;
   const from = w.lastTick + 1;
   const to = Math.min(target, from + 239);

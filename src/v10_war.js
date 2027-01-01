@@ -770,8 +770,6 @@ function resolveWar(s, id, opts){
     }
     if(sx){
       window.V10Sect.applyEffects(s, sx, { prestige:-8, influence:-3, stability:-6, rebellionRisk:5, supplies:-Math.min(20, Math.round(num(sx.resources.supplies, 0) * 0.12)) }, '战败震荡');
-      const loss = Math.min(Math.max(0, round(s.stones, 0)), 20 + Math.round(war.enemy.initialPower * 0.025));
-      s.stones = Math.max(0, round(s.stones, 0) - loss);
     }
     const playerFaction = sx && sx.world && sx.world.factions ? sx.world.factions.player : null;
     if(playerFaction) playerFaction.warsLost = Math.max(0, round(playerFaction.warsLost, 0) + 1);
@@ -795,6 +793,11 @@ function resolveWar(s, id, opts){
   pushWarHistory(x, { at:now, warId:id, targetId:war.targetId, targetName:war.targetName, kind:win ? 'victory' : 'defeat', title, text });
   if(sx) pushSectHistory(sx, { at:now, kind:'war-result', title, text, gains:win ? ['战后处置权'] : [], costs:win ? ['弟子折损 ' + popLoss] : ['弟子折损 ' + popLoss, '声望 -8', '稳定 -6'] });
   pushWorldHistory(sx, { at:now, kind:'war', title, text, ids:['player', war.targetId] });
+  try {
+    if(window.V10Factions && typeof window.V10Factions.bridgeWarResolved === 'function'){
+      window.V10Factions.bridgeWarResolved(s, war, win);
+    }
+  } catch(_){}
   return { ok:true, win, text, war:clone(war), outcome:clone(war.outcome) };
 }
 function peaceOptions(s, id){
@@ -820,6 +823,7 @@ function makePeace(s, id, choice){
   const target = targetOf(s, war.targetId);
   const row = relationRow(s, sx, war.targetId);
   const playerFaction = sx.world && sx.world.factions ? sx.world.factions.player : null;
+  const bridgeBefore = { stones:Math.max(0, round(num(s.stones, 0))) };
   const gains = [], costs = [];
   if(win){
     if(pick === 'annex'){
@@ -965,6 +969,11 @@ function makePeace(s, id, choice){
   pushWarHistory(x, { at:now, warId:id, targetId:war.targetId, targetName:war.targetName, kind:'peace', title:'战后处置 · ' + (label ? label.name : pick), text, gains:gains.slice(), costs:costs.slice() });
   pushSectHistory(sx, { at:now, kind:'peace', title:'战后处置 · ' + war.targetName, text, gains:gains.slice(), costs:costs.slice() });
   pushWorldHistory(sx, { at:now, kind:'peace', title:war.targetName + '战事落幕', text, ids:['player', war.targetId] });
+  try {
+    if(window.V10Factions && typeof window.V10Factions.bridgeWarPeace === 'function'){
+      window.V10Factions.bridgeWarPeace(s, war, pick, win, bridgeBefore);
+    }
+  } catch(_){}
   return { ok:true, choice:pick, text, gains, costs, war:clone(war) };
 }
 function rebuildAfterDefeat(s, id, mode){

@@ -1,0 +1,78 @@
+{
+  "checks": [],
+  "simulations": {
+    "tenYears": {
+      "months": 120,
+      "total": 2703,
+      "stones": 2703
+    },
+    "caravan": {
+      "gid": "g013",
+      "qty": 4,
+      "fee": 27,
+      "months": 4,
+      "stonesBefore": 37040,
+      "stonesAfter": 36724,
+      "freightBooked": 27,
+      "delivered": 1
+    },
+    "batch": {
+      "attempted": 9,
+      "succeeded": 7,
+      "failed": 2,
+      "produced": 7
+    },
+    "routes": {
+      "casual": {
+        "qty": 3,
+        "buyCost": 33,
+        "freight": 4,
+        "freightQuoted": 4,
+        "revenue": 38,
+        "gross": 5,
+        "net": 1,
+        "months": 3,
+        "end": 50001,
+        "tax": 3,
+        "goodsBook": 39,
+        "damage": 0
+      },
+      "standard": {
+        "qty": 3,
+        "buyCost": 38,
+        "freight": 4,
+        "freightQuoted": 4,
+        "revenue": 48,
+        "gross": 10,
+        "net": 6,
+        "months": 4,
+        "end": 50006,
+        "tax": 5,
+        "goodsBook": 51,
+        "damage": 0
+      },
+      "challenge": {
+        "qty": 3,
+        "buyCost": 43,
+        "freight": 4,
+        "freightQuoted": 4,
+        "revenue": 34,
+        "gross": -9,
+        "net": -13,
+        "months": 5,
+        "end": 49987,
+        "tax": 8,
+        "goodsBook": 38,
+        "damage": 0
+      }
+    }
+  },
+  "facts": {
+    "types": {}
+  },
+  "oldRegression": {
+    "sameWorldArb": true,
+    "estateUpkeepBooked": true,
+    "integrity": true
+  }
+}

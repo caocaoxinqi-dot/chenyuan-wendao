@@ -1,0 +1,111 @@
+{
+  "browser": {
+    "playwrightSource": "module:playwright",
+    "chromeSource": "Windows Chrome",
+    "chromePath": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
+  },
+  "viewport": {
+    "width": 390,
+    "height": 844
+  },
+  "pageerrors": [],
+  "clicks": [
+    "打开诸天经济面板 → 点击凡人生计入口 → 打开 #open08Panel",
+    "点击短工·摆摊：0→14 石，第 6→7 月",
+    "工坊：开张→雇人→合伙→委托代工→自动炼丹（状态均落盘）",
+    "批量炼丹×3：crafted 事实 0→2，p01 0→2",
+    "订单：接单不扣钱 → 退订按违约金结算，灵石 1740→1706",
+    "saveState → 刷新页面 → 读取本地存档恢复 → 同月重复 tick 无重复结算/事实"
+  ],
+  "overflow": {
+    "market": {
+      "innerWidth": 390,
+      "docScrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "panelScrollWidth": 358,
+      "panelClientWidth": 358,
+      "panelRect": {
+        "left": 16,
+        "right": 374,
+        "width": 358
+      },
+      "buttons": 5,
+      "tooWide": 0,
+      "visibleText": 2113
+    },
+    "venture": {
+      "innerWidth": 390,
+      "docScrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "panelScrollWidth": 358,
+      "panelClientWidth": 358,
+      "panelRect": {
+        "left": 16,
+        "right": 374,
+        "width": 358
+      },
+      "buttons": 35,
+      "tooWide": 0,
+      "visibleText": 826
+    },
+    "orders": {
+      "innerWidth": 390,
+      "docScrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "panelScrollWidth": 358,
+      "panelClientWidth": 358,
+      "panelRect": {
+        "left": 16,
+        "right": 374,
+        "width": 358
+      },
+      "buttons": 8,
+      "tooWide": 0,
+      "visibleText": 458
+    },
+    "books": {
+      "innerWidth": 390,
+      "docScrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "panelScrollWidth": 358,
+      "panelClientWidth": 358,
+      "panelRect": {
+        "left": 16,
+        "right": 374,
+        "width": 358
+      },
+      "buttons": 5,
+      "tooWide": 0,
+      "visibleText": 639
+    },
+    "reloaded": {
+      "innerWidth": 390,
+      "docScrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "panelScrollWidth": 358,
+      "panelClientWidth": 358,
+      "panelRect": {
+        "left": 16,
+        "right": 374,
+        "width": 358
+      },
+      "buttons": 5,
+      "tooWide": 0,
+      "visibleText": 2262
+    }
+  },
+  "shots": [
+    "reports/open-08/390x844-market.png",
+    "reports/open-08/390x844-venture.png",
+    "reports/open-08/390x844-orders.png",
+    "reports/open-08/390x844-books.png",
+    "reports/open-08/390x844-reloaded.png"
+  ],
+  "storage": {
+    "hasSave": true,
+    "bytes": 165360,
+    "stones": 1706,
+    "month": 7,
+    "facts": 2
+  }
+}

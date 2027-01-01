@@ -887,6 +887,8 @@ function pruneGeneratedScenes(activeId){
 }
 
 function runTrackedChoiceNow(index){
+  const S = window.CYOpen && window.CYOpen.settlement;
+  if(S && typeof S.inAction === 'function' && S.inAction(state)) return {ok:false, text:'上一次选择还在结算中，请稍候。'};
   const sc = currentScene();
   if(!sc) return {ok:false, text:'当前没有正在发生的剧情岔路。'};
   const opts = (sc.choices || []).filter(c => !c.when || c.when(state));
@@ -896,98 +898,134 @@ function runTrackedChoiceNow(index){
     try{ toast('当前条件不足（如灵石不够），请选择其他道路。'); }catch(_){}
     return {ok:false};
   }
+  const choiceLabel = c.label;
   const beforeUnlock = Object.keys(state.unlock40 || {});
+  let chainBegun = false;
+  try { if(window.V8Chains && typeof V8Chains.beginAction === 'function'){ V8Chains.beginAction(state); chainBegun = true; } } catch(_){}
+  let rec = null;
+  try { if(S && typeof S.begin === 'function') rec = S.begin(state, {kind:'story', title:sc.title, choice:choiceLabel, sceneId:sc.id}); } catch(_){ rec = null; }
+  let settled = false;
+  try {
+    const out = c.run ? c.run(state) : {text:'你做出了选择，岁月无声流逝。', gains:[]};
+    const res = typeof out === 'string' ? {text:out, gains:[]} : (out || {text:'', gains:[]});
+    const months = c.months !== undefined ? c.months : (res.months !== undefined ? res.months : 1);
+    const gains = Array.isArray(res.gains) ? res.gains.slice() : [];
 
-  const out = c.run ? c.run(state) : {text:'你做出了选择，岁月无声流逝。', gains:[]};
-  const res = typeof out === 'string' ? {text:out, gains:[]} : (out || {text:'', gains:[]});
-  const months = c.months !== undefined ? c.months : (res.months !== undefined ? res.months : 1);
-  const gains = Array.isArray(res.gains) ? res.gains.slice() : [];
-
-  if(res.stones){
-    if(res.stones > 0) earnStones(res.stones); else state.stones = Math.max(0, state.stones + res.stones);
-    // 若 run 内已扣灵石，仅对未在 gains 注明的石头展示
-    if(!gains.some(g => /灵石/.test(g))) gains.push(`灵石 ${res.stones > 0 ? '+' : ''}${fmt(res.stones)}`);
-  }
-  if(res.reward) grantReward(res.reward, gains);
-  if(res.bag){
-    const names=[];
-    for(const [k,v] of Object.entries(res.bag)){
-      if(!v) continue;
-      bagAdd(k, v);
-      const label = (typeof PILLS!=='undefined' && PILLS[k]) ? PILLS[k].name : (typeof MATS!=='undefined' && MATS[k]) ? MATS[k].name : k;
-      names.push(`${label} ×${v}`);
+    if(res.stones){
+      if(res.stones > 0) earnStones(res.stones); else state.stones = Math.max(0, state.stones + res.stones);
+      // 若 run 内已扣灵石，仅对未在 gains 注明的石头展示
+      if(!gains.some(g => /灵石/.test(g))) gains.push(`灵石 ${res.stones > 0 ? '+' : ''}${fmt(res.stones)}`);
     }
-    if(names.length) gains.push(names.join('、'));
-  }
-  if(res.lifeYearsNow){
-    state.lifespanBonusYears = (state.lifespanBonusYears || 0) + res.lifeYearsNow;
-    gains.push(`寿元延寿 +${res.lifeYearsNow} 年（当前寿命增加）`);
-  }
-  if(res.lifePillGet){
-    state.lifePills = (state.lifePills||0) + res.lifePillGet;
-    gains.push(`延寿丹药胚 ×${res.lifePillGet}（已入延寿秘录）`);
-  }
-  if(res.extraHeart){ state.heartDemon = Math.max(0, (state.heartDemon||0) + res.extraHeart); gains.push(`心魔 +${res.extraHeart}`); }
-  if(res.righteous){ state.standing = state.standing||{}; state.standing.righteous = (state.standing.righteous||0) + res.righteous; }
-  if(res.extraQi){ addQi(Math.round(qiMax()*res.extraQi)); gains.push('修为增进'); }
-  if(res.grantTalent){
-    const ids = Array.isArray(res.grantTalent) ? res.grantTalent : [res.grantTalent];
-    ids.forEach(tid=>{
-      try { if(window.V5Talents) window.V5Talents.grantTalent(state, tid, '剧情觉醒'); } catch(_){}
-      gains.push('觉醒天赋缘分（可在「修行 · 本命天赋」查看）');
+    if(res.reward) grantReward(res.reward, gains);
+    if(res.bag){
+      const names=[];
+      for(const [k,v] of Object.entries(res.bag)){
+        if(!v) continue;
+        bagAdd(k, v);
+        const label = (typeof PILLS!=='undefined' && PILLS[k]) ? PILLS[k].name : (typeof MATS!=='undefined' && MATS[k]) ? MATS[k].name : k;
+        names.push(`${label} ×${v}`);
+      }
+      if(names.length) gains.push(names.join('、'));
+    }
+    if(res.lifeYearsNow){
+      state.lifespanBonusYears = (state.lifespanBonusYears || 0) + res.lifeYearsNow;
+      gains.push(`寿元延寿 +${res.lifeYearsNow} 年（当前寿命增加）`);
+    }
+    if(res.lifePillGet){
+      state.lifePills = (state.lifePills||0) + res.lifePillGet;
+      gains.push(`延寿丹药胚 ×${res.lifePillGet}（已入延寿秘录）`);
+    }
+    if(res.extraHeart){ state.heartDemon = Math.max(0, (state.heartDemon||0) + res.extraHeart); gains.push(`心魔 +${res.extraHeart}`); }
+    if(res.righteous){ state.standing = state.standing||{}; state.standing.righteous = (state.standing.righteous||0) + res.righteous; }
+    if(res.extraQi){ addQi(Math.round(qiMax()*res.extraQi)); gains.push('修为增进'); }
+    if(res.grantTalent){
+      const ids = Array.isArray(res.grantTalent) ? res.grantTalent : [res.grantTalent];
+      ids.forEach(tid=>{
+        try { if(window.V5Talents) window.V5Talents.grantTalent(state, tid, '剧情觉醒'); } catch(_){}
+        gains.push('觉醒天赋缘分（可在「修行 · 本命天赋」查看）');
+      });
+    }
+    if(res.talentEcho) gains.push(res.talentEcho);
+    if(res.toBreak && !isEternalLife(state)){
+      state.v4DoomGraceMonths = Math.max(state.v4DoomGraceMonths||0, 3);
+      gains.push('回光返照：破境前宽限 3 个月寿元，速去「修行」冲关！');
+    }
+    if(res.passAway){
+      checkV4Lifespan(true);
+      let passResult = null;
+      if(S && rec && typeof S.finish === 'function'){
+        passResult = S.finish(state, { kind:'story', title:sc.title, choice:choiceLabel, text:res.text || '', requestedMonths:0, passAway:true, nextId:null, narrativeGains:gains.slice(), unlockedNow:[], record:true });
+        if(passResult) settled = true;
+      }
+      if(!passResult){
+        passResult = {title:sc.title, choice:choiceLabel, text:res.text || '', gains:gains.filter(g => !/^(代价|失去|失：|心魔\s*\+|气血\s*-|灵石\s*-)/.test(String(g))), months:0, unlockedNow:[], passAway:true};
+      }
+      passResult.passAway = true;
+      state.mingTu.lastResult = passResult;
+      bumpSceneCount(state);
+      saveState();
+      return {ok:true, passAway:true, result:state.mingTu.lastResult};
+    }
+
+    pushBookEntry(state, {type:'scene', title:sc.title, choice:choiceLabel, text:res.text, summary:(res.text||'').split('\n').pop().slice(0,50), gains:gains.slice(0,5)});
+    if(!sc.urgent && sc.id.indexOf('gen_') !== 0) state.mingTu.seen[sc.id] = state.worldMonths||1;
+    if(sc.id.indexOf('gen_') === 0){ const mt = ensureMingTu(state); if(mt._genCache) delete mt._genCache[sc.id]; }
+    state.stats.events = (state.stats.events||0) + 1;
+
+    if(months > 0){
+      if(window.V55Clock && V3.advanceWorldTime) V3.advanceWorldTime(months, `命途·${sc.title}`, {deferSave:true,checkLifespan:false});
+      else passMonths(months, `命途·${sc.title}`);
+    }
+
+    let nextId = null;
+    if(typeof c.next === 'function') nextId = c.next(state);
+    else if(c.next) nextId = c.next;
+    state.mingTu.active = (nextId && SCENES[nextId]) ? nextId : null;
+    if(nextId && SCENES[nextId]) state.mingTu.queue.unshift(nextId);
+    if(sc.id.indexOf('gen_') === 0 && state.mingTu.active !== sc.id && state.mingTu.queue.indexOf(sc.id) < 0){
+      delete SCENES[sc.id];
+    }
+
+    const added = Object.keys(state.unlock40 || {}).filter(k => !beforeUnlock.includes(k));
+    const unlockedNow = added.map(k => {
+      const d = FEATURE_DEFS.find(f => f.id === k);
+      return {id:k, name:d?d.name:k, via:state.unlock40[k].via};
     });
-  }
-  if(res.talentEcho) gains.push(res.talentEcho);
-  if(res.toBreak && !isEternalLife(state)){
-    state.v4DoomGraceMonths = Math.max(state.v4DoomGraceMonths||0, 3);
-    gains.push('回光返照：破境前宽限 3 个月寿元，速去「修行」冲关！');
-  }
-  if(res.passAway){
-    state.mingTu.lastResult = {title:sc.title, choice:c.label, text:res.text, gains, months:0};
-    checkV4Lifespan(true);
+    checkV4Lifespan();
+    let result = null;
+    if(S && rec && typeof S.finish === 'function'){
+      result = S.finish(state, {
+        kind:'story', title:sc.title, choice:choiceLabel, text:res.text || '',
+        requestedMonths:months, nextId, narrativeGains:gains.slice(), unlockedNow, record:true
+      });
+      if(result) settled = true;
+    }
+    if(!result){
+      if(window.V8Chains && typeof V8Chains.flush === 'function'){ try { V8Chains.flush(state); } catch(_){} }
+      const cleanGains = gains.filter(g => !/^(代价|失去|失：|心魔\s*\+|气血\s*-|灵石\s*-)/.test(String(g)));
+      result = {
+        title: sc.title,
+        choice: choiceLabel,
+        text: res.text || '',
+        summary: '历时 ' + months + ' 月',
+        gains: cleanGains,
+        costs: [],
+        months,
+        unlockedNow,
+        nextId,
+        toBreakBtn: gains.some(g => /速去|立刻|破境/.test(String(g))) && String(res.text || '').indexOf('破境') >= 0
+      };
+    }
+    state.mingTu.lastResult = result;
     bumpSceneCount(state);
     saveState();
-    return {ok:true, passAway:true, result:state.mingTu.lastResult};
+    return {ok:true, result:state.mingTu.lastResult};
+  } catch(err){
+    try { if(S && rec && !settled && typeof S.cancel === 'function') S.cancel(state); } catch(_){}
+    throw err;
+  } finally {
+    if(chainBegun){ try { V8Chains.endAction(state, { flush:false }); } catch(_){} }
   }
-
-  const choiceLabel = c.label;
-  pushBookEntry(state, {type:'scene', title:sc.title, choice:choiceLabel, text:res.text, summary:(res.text||'').split('\n').pop().slice(0,50), gains:gains.slice(0,5)});
-  if(!sc.urgent && sc.id.indexOf('gen_') !== 0) state.mingTu.seen[sc.id] = state.worldMonths||1;
-  if(sc.id.indexOf('gen_') === 0){ const mt = ensureMingTu(state); if(mt._genCache) delete mt._genCache[sc.id]; }
-  state.stats.events = (state.stats.events||0) + 1;
-
-  if(months > 0){
-    if(window.V55Clock && V3.advanceWorldTime) V3.advanceWorldTime(months, `命途·${sc.title}`, {deferSave:true,checkLifespan:false});
-    else passMonths(months, `命途·${sc.title}`);
-  }
-
-  let nextId = null;
-  if(typeof c.next === 'function') nextId = c.next(state);
-  else if(c.next) nextId = c.next;
-  state.mingTu.active = (nextId && SCENES[nextId]) ? nextId : null;
-  if(nextId && SCENES[nextId]) state.mingTu.queue.unshift(nextId);
-  if(sc.id.indexOf('gen_') === 0 && state.mingTu.active !== sc.id && state.mingTu.queue.indexOf(sc.id) < 0){
-    delete SCENES[sc.id];
-  }
-
-  const added = Object.keys(state.unlock40 || {}).filter(k => !beforeUnlock.includes(k));
-  const unlockedNow = added.map(k => {
-    const d = FEATURE_DEFS.find(f => f.id === k);
-    return {id:k, name:d?d.name:k, via:state.unlock40[k].via};
-  });
-  state.mingTu.lastResult = {
-    title: sc.title,
-    choice: choiceLabel,
-    text: res.text || '',
-    gains: gains.filter(Boolean),
-    months,
-    unlockedNow,
-    nextId
-  };
-  bumpSceneCount(state);
-  saveState();
-  checkV4Lifespan();
-  return {ok:true, result:state.mingTu.lastResult};
 }
 
 function runTrackedChoice(index){
@@ -1106,7 +1144,7 @@ if(typeof _advanceWorldTimeV34 === 'function'){
 V3.destiny = {
   FEATURE_DEFS, SCENES, GENERAL_POOL, STORY_NPC_PRESETS,
   baseLifespanYears, lifeMaxYears, effectiveLifeMax, ageYears, remainYears, effectiveRemainYears, isEternalLife,
-  ensureMingTu, currentScene, peekCurrentScene, sceneCount, chooseCurrentBranch: runTrackedChoice,
+  ensureMingTu, currentScene, peekCurrentScene, sceneCount, chooseCurrentBranch: runTrackedChoice, runTrackedChoiceNow,
   isUnlocked, unlockFeature, ensureStoryNpc, pushBookEntry, checkV4Lifespan, registerSceneFactory,
   passMonths, materializeGeneralScene, immortalCycleYears, sceneAvailable
 };

@@ -1,0 +1,473 @@
+{
+  "line": "02",
+  "browser": {
+    "fresh": {
+      "unlocked": [
+        "cultivation_01",
+        "legacy_01",
+        "life_01",
+        "wealth_01"
+      ],
+      "readOnly": true,
+      "total": 200,
+      "unlockedCount": 4,
+      "audit": 200,
+      "hiddenLocked": 20,
+      "items": 200,
+      "origin": {
+        "at": 1,
+        "version": "10.0.0",
+        "note": "从可证实成功记录继续累计：V10Craft.stats.brewed/forged、08 economy.crafted 事实、V7Alchemy.history(kind=brew)、stats.crafts、V10Estate.harvests/fac；不依据背包库存或旧综合值补发。"
+      },
+      "nextGoal": {
+        "id": "life_02",
+        "group": "life",
+        "groupLabel": "岁月",
+        "title": "三月尘缘",
+        "value": 1,
+        "threshold": 3,
+        "remaining": 2,
+        "progressText": "当前第 1 月 / 目标第 3 月 · 再过 2 个月",
+        "nextAction": "推进时间或经历事件，让世界月份继续增长。",
+        "condition": "实际经历达到第 3 月（按世界月份计算，不是现实时间）"
+      },
+      "viewUnlocked": 4
+    },
+    "thirty": {
+      "count": 30,
+      "originCount": 30,
+      "distribution": {
+        "4": 16,
+        "5": 14
+      },
+      "rich": [
+        [
+          "prince",
+          180
+        ],
+        [
+          "merchant",
+          320
+        ],
+        [
+          "loc_wanyao",
+          109
+        ],
+        [
+          "loc_penglai",
+          123
+        ],
+        [
+          "loc_guixu",
+          139
+        ],
+        [
+          "loc_buzhai",
+          105
+        ],
+        [
+          "loc_yaoting",
+          126
+        ],
+        [
+          "loc_xuanbing",
+          100
+        ],
+        [
+          "loc_hanyuan",
+          127
+        ],
+        [
+          "loc_leiyin",
+          108
+        ],
+        [
+          "loc_xiuluo",
+          132
+        ],
+        [
+          "loc_youminghe",
+          136
+        ],
+        [
+          "loc_huangquan",
+          164
+        ],
+        [
+          "loc_xingxu",
+          161
+        ]
+      ]
+    },
+    "buyOnly": {
+      "unlocked": [
+        "cultivation_01",
+        "legacy_01",
+        "life_01",
+        "wealth_01",
+        "wealth_02",
+        "wealth_03"
+      ],
+      "craft01": 0,
+      "craft02": 0,
+      "craft03": 0,
+      "bagPill": 20
+    },
+    "brew": {
+      "seed": "OPEN02-BREW-0",
+      "count": 1,
+      "brewed": 1,
+      "unlocked": [
+        "craft_01",
+        "craft_02",
+        "cultivation_01",
+        "legacy_01",
+        "life_01",
+        "wealth_01",
+        "wealth_02",
+        "wealth_03"
+      ],
+      "craft02": 1,
+      "craft03": 0,
+      "craft11": 1
+    },
+    "forge": {
+      "seed": "OPEN02-FORGE-0",
+      "name": "柴刀",
+      "forged": 1,
+      "unlocked": [
+        "craft_01",
+        "craft_03",
+        "cultivation_01",
+        "legacy_01",
+        "life_01",
+        "wealth_01",
+        "wealth_02",
+        "wealth_03"
+      ],
+      "craft03": 1,
+      "craft02": 0,
+      "craft11": 1
+    },
+    "batch": {
+      "seed": "OPEN02-BATCH-1",
+      "oks": 2,
+      "fails": 1,
+      "okSum": 2,
+      "brewed": 2,
+      "unlocked": [
+        "craft_01",
+        "craft_02",
+        "cultivation_01",
+        "legacy_01",
+        "life_01",
+        "wealth_01",
+        "wealth_02",
+        "wealth_03"
+      ],
+      "results": [
+        {
+          "ok": true,
+          "count": 1,
+          "msg": "成丹「聚气散」×1（下品）"
+        },
+        {
+          "ok": true,
+          "count": 1,
+          "msg": "成丹「聚气散」×1（中品）"
+        },
+        {
+          "ok": false,
+          "count": 0,
+          "msg": "炸炉！「聚气散」一炉皆毁"
+        }
+      ]
+    },
+    "auto": {
+      "seed": "OPEN02-AUTO-1",
+      "brewed": 3,
+      "unlocked": [
+        "craft_01",
+        "craft_02",
+        "craft_05",
+        "cultivation_01",
+        "legacy_01",
+        "life_01",
+        "wealth_01",
+        "wealth_02",
+        "wealth_03"
+      ],
+      "craft02": 1,
+      "craft05": 3
+    },
+    "legacyEntry": {
+      "wasteUnlocked": [
+        "cultivation_01",
+        "legacy_01",
+        "life_01",
+        "wealth_01"
+      ],
+      "okUnlocked": [
+        "craft_01",
+        "craft_02",
+        "cultivation_01",
+        "legacy_01",
+        "life_01",
+        "life_02",
+        "wealth_01"
+      ],
+      "stats": {
+        "cultivations": 0,
+        "kills": 0,
+        "battles": 0,
+        "events": 0,
+        "crafts": 1,
+        "ascended": false,
+        "explores": 0,
+        "bossKills": 0,
+        "techUps": 0,
+        "enhances": 0,
+        "tournaments": 0
+      },
+      "craft02": 1,
+      "craft03": 0
+    },
+    "v7Brew": {
+      "seed": "OPEN02-V7-1",
+      "quality": 3,
+      "history": [
+        "learn",
+        "brew"
+      ],
+      "unlocked": [
+        "craft_01",
+        "craft_02",
+        "cultivation_01",
+        "legacy_01",
+        "life_01",
+        "wealth_01"
+      ],
+      "craft02": 1
+    },
+    "oldSave": {
+      "preserved": [
+        "craft_02",
+        "story_02",
+        "battle_01",
+        "legacy_02"
+      ],
+      "loadedCraftAt": 7,
+      "addedAfterLoad": [],
+      "values": {
+        "craft": 0,
+        "story": 0,
+        "battle": 0,
+        "legacy": 1
+      },
+      "viewUnlocked": 8
+    },
+    "saveLoad": null,
+    "reincarnation": {
+      "seed": "OPEN02-REBIRTH-0",
+      "beforeIds": [
+        "craft_01",
+        "craft_02",
+        "cultivation_01",
+        "legacy_01",
+        "life_01",
+        "wealth_01",
+        "wealth_02",
+        "wealth_03"
+      ],
+      "afterIds": [
+        "craft_01",
+        "craft_02",
+        "cultivation_01",
+        "legacy_01",
+        "life_01",
+        "wealth_01",
+        "wealth_02",
+        "wealth_03"
+      ],
+      "preserved": true,
+      "craft02At": 1,
+      "craft02Unlocked": true,
+      "reincarnations": 1
+    },
+    "panel": {
+      "groups": 10,
+      "items": 200,
+      "hidden": 20,
+      "goalHasNext": true,
+      "nextHasNext": true,
+      "firstProgress": "当前第 1 月 / 目标第 3 月 · 再过 2 个月",
+      "countText": "4\n/ 200",
+      "leaked": 0
+    },
+    "reload": {
+      "hasRaw": true,
+      "hasSlots": 2,
+      "hasLoaded": true,
+      "unlocked": [
+        "craft_01",
+        "craft_02",
+        "cultivation_01",
+        "legacy_01",
+        "life_01",
+        "wealth_01",
+        "wealth_02",
+        "wealth_03"
+      ],
+      "craftAt": 1,
+      "added": [],
+      "unchanged": true,
+      "viewTotal": 200
+    },
+    "panelAfterBrew": {
+      "unlocked": [
+        "craft_01",
+        "craft_02",
+        "cultivation_01",
+        "legacy_01",
+        "life_01",
+        "wealth_01",
+        "wealth_02",
+        "wealth_03"
+      ],
+      "craft02Value": 1,
+      "goal": "life_02"
+    },
+    "screenshot": "reports/open-02/390x844-achievements.png"
+  },
+  "generatedAt": "2027-01-01T15:31:17.153Z",
+  "staticGates": {
+    "audit": {
+      "identity": 3,
+      "cumulative": 164,
+      "hidden": 20,
+      "behavior": 13
+    },
+    "fields": 16,
+    "honorHits": []
+  },
+  "audit": {
+    "total": 200,
+    "kinds": {
+      "identity": 3,
+      "cumulative": 164,
+      "hidden": 20,
+      "behavior": 13
+    },
+    "groups": [
+      "life",
+      "cultivation",
+      "battle",
+      "wealth",
+      "people",
+      "sect",
+      "explore",
+      "craft",
+      "story",
+      "legacy"
+    ],
+    "behavior": [
+      "sect_01",
+      "sect_02",
+      "sect_04",
+      "explore_01",
+      "craft_01",
+      "craft_02",
+      "craft_03",
+      "craft_04",
+      "craft_07",
+      "craft_08",
+      "craft_09",
+      "craft_11",
+      "story_01"
+    ]
+  },
+  "unit": {
+    "fresh": {
+      "unlocked": [
+        "cultivation_01",
+        "legacy_01",
+        "life_01",
+        "wealth_01"
+      ],
+      "values": {
+        "life": 1,
+        "wealth": 55,
+        "cultivation": 1
+      }
+    },
+    "craftNotMet": true,
+    "craftOne": true,
+    "craftFacts": {
+      "value": 6,
+      "duplicate": true
+    },
+    "craftLegacy": true,
+    "battle": {
+      "value": 3,
+      "unlocked": [
+        "battle_01",
+        "battle_02",
+        "cultivation_01",
+        "legacy_01",
+        "life_01",
+        "wealth_01"
+      ],
+      "one": [
+        "battle_01",
+        "cultivation_01",
+        "legacy_01",
+        "life_01",
+        "wealth_01"
+      ]
+    },
+    "wealth": {
+      "at10": 10,
+      "at100": 100
+    },
+    "explore": {
+      "base": 0,
+      "one": 1,
+      "cross": 1
+    },
+    "story": {
+      "base": 0,
+      "one": 1,
+      "legacy": 2
+    },
+    "cultivationSectLegacy": {
+      "cultivation": 29,
+      "sect": 4,
+      "legacy": 8
+    },
+    "oldSave": {
+      "preserved": [
+        "craft_02",
+        "story_02",
+        "battle_01",
+        "legacy_02",
+        "life_01",
+        "cultivation_01",
+        "legacy_01"
+      ],
+      "added": [
+        "cultivation_01",
+        "legacy_01",
+        "life_01"
+      ]
+    },
+    "honors": {
+      "total": 200,
+      "unlocked": 4,
+      "hiddenLocked": 20,
+      "nextGoal": "life_02",
+      "actOk": false,
+      "offers": 0
+    }
+  },
+  "screenshot": "reports/open-02/390x844-achievements.png"
+}

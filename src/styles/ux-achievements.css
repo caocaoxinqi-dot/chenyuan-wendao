@@ -32,6 +32,8 @@
 .cyux-ach-goal-card .cyux-ach-bar i{background:linear-gradient(90deg,var(--v10-jade,#2f6a5b),var(--v10-gold,#a98648));}
 .cyux-ach-source{font-size:11px;line-height:1.6;color:var(--v10-ink-2,#3a463f);overflow-wrap:anywhere;}
 .cyux-ach-source b,.cyux-ach-metric b{color:var(--v10-ink,#1e2621);font-weight:600;}
+.cyux-ach-next{font-size:11px;line-height:1.55;color:var(--v10-ink-2,#3a463f);overflow-wrap:anywhere;}
+.cyux-ach-next b{color:var(--v10-ink,#1e2621);font-weight:600;}
 
 .cyux-ach-recent-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px;min-width:0;}
 .cyux-ach-recent-list li{border:1px solid var(--v10-line,rgba(30,44,37,.15));border-radius:3px 9px 3px 9px;background:var(--v10-bg,#f2efe5);padding:7px 9px;display:flex;flex-direction:column;gap:2px;min-width:0;}

@@ -257,12 +257,12 @@ try {
         hasGoal5:html5.includes('再过 1 个月') && html5.includes('当前第 5 月 / 目标第 6 月'),
         hasRecentSingle:html.includes('第 4 月达成') && html.includes('更早的达成记录可在下方十卷查看。'),
         freshRecent:rec,
-        freshTie:rec.includes('第 1 月 · 同月达成 10 项') && rec.includes('同月达成'),
+        freshTie:rec.includes('第 1 月 · 同月达成 4 项') && rec.includes('同月达成'),
         numbered:/\b(1\.|2\.|3\.)\s*[\u4e00-\u9fa5]/.test(rec)
       };
     });
-    assert(res.beforeCount === 10 && res.unlockedCount === 11 && res.life02Unlocked && res.life02At === 4, '普通进度：第 4 月真实解锁 11 项（第 4 月新解锁 1 项）', { before:res.beforeCount, unlocked:res.unlockedCount, at:res.life02At });
-    assert(res.html.includes('<b>11</b><span>/ 200</span>') && res.html.includes('总进度 5.5%'), '总进度与真实记录一致（11/200，5.5%）');
+    assert(res.beforeCount === 4 && res.unlockedCount === 5 && res.life02Unlocked && res.life02At === 4, '普通进度：第 4 月真实解锁 5 项（出生纪念 4 项，第 4 月新解锁 life_02 1 项）', { before:res.beforeCount, unlocked:res.unlockedCount, at:res.life02At });
+    assert(res.html.includes('<b>5</b><span>/ 200</span>') && res.html.includes('总进度 2.5%'), '总进度与真实记录一致（5/200，2.5%）');
     assert(res.hasGoal, '下个目标按实际月份计算：半载风雨，再过 2 个月（第 4 月 → 第 6 月）');
     assert(res.hasGoal5, '同一记录改为第 5 月时下个目标动态变为“再过 1 个月”，未写死');
     assert(res.hasRecentSingle, '最近达成显示第 4 月单月达成，并提示更早记录在十卷');
@@ -547,7 +547,7 @@ try {
         loadOk:!!(loadRes && loadRes.ok),
         loadMsg:loadRes && (loadRes.msg || loadRes.text),
         loadedCount:loadedCount,
-        loadedHtml:htmlLoaded.includes('<b>11</b><span>/ 200</span>') && htmlLoaded.includes('半载风雨') && htmlLoaded.includes('再过 2 个月') && !htmlLoaded.includes('全部圆满'),
+        loadedHtml:htmlLoaded.includes('<b>5</b><span>/ 200</span>') && htmlLoaded.includes('半载风雨') && htmlLoaded.includes('再过 2 个月') && !htmlLoaded.includes('全部圆满'),
         reincErr:reincErr,
         reincCreated:!!(after && after.created) && after.ageMonths === 0 && !after.mortalDead,
         beforeCount:beforeCount,
@@ -563,9 +563,9 @@ try {
         afterLeaks:afterList.filter(function(x){ return x.hidden && !x.unlocked; }).filter(function(x){ return htmlAfter.indexOf(x.title) >= 0 || htmlAfter.indexOf(x.condition) >= 0; }).map(function(x){ return x.id; })
       };
     });
-    assert(res.saveOk && res.aCount === 11, '读档前：真实存档写入成功（11 项成就）', res);
+    assert(res.saveOk && res.aCount === 5, '读档前：真实存档写入成功（5 项成就）', res);
     assert(res.bAll && res.noCache, '同一模块连续渲染不同状态无缓存串档，面板严格读取传入状态');
-    assert(res.loadOk && res.loadedCount === 11 && res.loadedHtml, '真实读档后恢复 11/200 与第 4 月目标，不沿用 200 完成态', { ok:res.loadOk, count:res.loadedCount, msg:res.loadMsg });
+    assert(res.loadOk && res.loadedCount === 5 && res.loadedHtml, '真实读档后恢复 5/200 与第 4 月目标，不沿用 200 完成态', { ok:res.loadOk, count:res.loadedCount, msg:res.loadMsg });
     assert(!res.reincErr && res.reincCreated, '真实转世流程成功：新人生 0 岁、未死亡', res.reincErr);
     assert(res.beforeHiddenUnlocked && res.beforeHtmlHasHidden && res.afterHiddenUnlocked && res.afterHiddenAt === 50, '转世前已解锁隐藏项，转世后同一记录（第 50 月）仍保留', { before:res.beforeHiddenTitle, at:res.afterHiddenAt });
     assert(res.afterCount >= res.beforeCount && res.afterProgressHasCount && res.afterHtmlHasHidden, '转世后真实总进度与已达成隐藏项正常展示', { before:res.beforeCount, after:res.afterCount });
@@ -810,7 +810,7 @@ try {
         unlocked:document.querySelectorAll('#modalRoot [data-cyux-state="unlocked"]').length
       };
     });
-    assert(allOpen.openCount === 10 && allOpen.visibleItems === 200 && allOpen.placeholders === 20 && allOpen.unlocked === 11, '键盘逐卷展开后 10 卷全开、200 项全部可见可查看', allOpen);
+    assert(allOpen.openCount === 10 && allOpen.visibleItems === 200 && allOpen.placeholders === 20 && allOpen.unlocked === 5, '键盘逐卷展开后 10 卷全开、200 项全部可见可查看', allOpen);
     await page.evaluate(() => {
       const summaries = Array.from(document.querySelectorAll('#modalRoot details.cyux-ach-group summary'));
       if(summaries[0]) summaries[0].scrollIntoView({ block:'start' });

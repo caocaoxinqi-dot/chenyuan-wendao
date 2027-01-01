@@ -46,123 +46,439 @@ const TEXT_SPEED = [
   { id:'instant', name:'即时', ms:0 }
 ];
 
+function achFactList(s){
+  const out = {};
+  const h = s && s.v10Open02 && s.v10Open02.honors;
+  if(h && h.facts && typeof h.facts === 'object'){
+    Object.keys(h.facts).forEach(function(id){
+      const f = h.facts[id];
+      if(f && typeof f === 'object' && f.id) out[String(f.id)] = f;
+    });
+  }
+  const o8 = s && s.v10Open08;
+  if(o8 && Array.isArray(o8.outbox)){
+    o8.outbox.forEach(function(f){
+      if(!f || typeof f !== 'object' || !f.id) return;
+      if(f.type !== 'economy.crafted') return;
+      const id = String(f.id);
+      if(!out[id]) out[id] = f;
+    });
+  }
+  return Object.keys(out).map(function(id){ return out[id]; });
+}
+function craftState(s){
+  const c = s && s.v10Craft && typeof s.v10Craft === 'object' ? s.v10Craft : {};
+  const st = c.stats && typeof c.stats === 'object' ? c.stats : {};
+  let factBrew = 0, factForge = 0, factCommission = 0;
+  achFactList(s).forEach(function(f){
+    if(!f || f.type !== 'economy.crafted') return;
+    const d = f.data && typeof f.data === 'object' ? f.data : {};
+    const kind = str(d.kind || '');
+    const cnt = Math.max(1, round(d.count, 1));
+    if(kind === 'brew') factBrew += cnt;
+    else if(kind === 'forge') factForge += 1;
+    else if(kind === 'commission') factCommission += cnt;
+  });
+  const statBrew = Math.max(0, round(st.brewed, 0));
+  const statForge = Math.max(0, round(st.forged, 0));
+  const brewPills = Math.max(statBrew, factBrew) + factCommission;
+  const forged = Math.max(statForge, factForge);
+  let v7Brew = 0;
+  const al = s && s.v7Alchemy;
+  if(al && Array.isArray(al.history)) v7Brew = al.history.filter(function(x){ return x && x.kind === 'brew'; }).length;
+  const legacyTotal = Math.max(0, round(s && s.stats && s.stats.crafts, 0));
+  const recipes = Array.isArray(s && s.customRecipes) ? s.customRecipes : [];
+  let rPill = 0, rEquip = 0, rTalisman = 0, rAll = 0;
+  recipes.forEach(function(r){
+    if(!r) return;
+    const n = Math.max(0, round(r.crafted, 0));
+    rAll += n;
+    if(r.mode === 'equip') rEquip += n;
+    else if(r.mode === 'talisman') rTalisman += n;
+    else rPill += n;
+  });
+  const legacyOther = Math.max(0, legacyTotal - rAll);
+  const legacyPill = rPill + legacyOther;
+  const legacyEquip = rEquip;
+  const legacyTalisman = rTalisman;
+  const est = s && s.v10Estate && typeof s.v10Estate === 'object' ? s.v10Estate : {};
+  const harvests = Math.max(0, round(est.harvests, 0));
+  const fac = est.fac && typeof est.fac === 'object' ? est.fac : {};
+  let builtLevels = 0, builtCount = 0;
+  Object.keys(fac).forEach(function(k){
+    const lv = Math.max(0, round(fac[k], 0));
+    builtLevels += lv;
+    if(lv > 0) builtCount++;
+  });
+  const prof = c.prof && typeof c.prof === 'object' ? c.prof : {};
+  const profCount = Object.keys(prof).length;
+  const rankXp = [0, 120, 420, 1100, 2600, 6000, 12000, 24000];
+  let maxRank = 0;
+  Object.keys(prof).forEach(function(id){
+    let lv = 0;
+    try {
+      if(typeof window !== 'undefined' && window.V10Craft && typeof window.V10Craft.levelOf === 'function'){
+        lv = Math.max(0, round(window.V10Craft.levelOf(s, id), 0));
+      }
+    } catch(_){ void 0; }
+    if(!lv){
+      const xp = Math.max(0, round(prof[id] && prof[id].xp, 0));
+      lv = 0;
+      for(let i = 0; i < rankXp.length; i++) if(xp >= rankXp[i]) lv = i;
+    }
+    if(lv + 1 > maxRank) maxRank = lv + 1;
+  });
+  const brewSuccess = (brewPills + v7Brew + legacyPill) > 0;
+  const forgeSuccess = (forged + legacyEquip) > 0;
+  const talismanSuccess = legacyTalisman > 0;
+  const anySuccess = brewSuccess || forgeSuccess || talismanSuccess;
+  const totalCraft = brewPills + v7Brew + forged + legacyTotal;
+  return {
+    brewPills:brewPills, forged:forged, v7Brew:v7Brew, legacyPill:legacyPill, legacyEquip:legacyEquip,
+    legacyTalisman:legacyTalisman, legacyTotal:legacyTotal, harvests:harvests, builtLevels:builtLevels,
+    builtCount:builtCount, profCount:profCount, maxRank:maxRank, brewSuccess:brewSuccess,
+    forgeSuccess:forgeSuccess, talismanSuccess:talismanSuccess, anySuccess:anySuccess, totalCraft:totalCraft
+  };
+}
+function achBattleWins(s){
+  const a = s && s.v9Arena && typeof s.v9Arena === 'object' ? s.v9Arena : {};
+  const arenaWins = Math.max(0, round(a.wins, 0));
+  const arenaHist = arr(a.history).filter(function(x){ return x && x.win === true; }).length;
+  const arenaChal = arr(a.challenges).filter(function(x){ return x && x.win === true; }).length;
+  const arena = Math.max(arenaWins, arenaHist, arenaChal);
+  const v8 = s && s.v8Combat && Array.isArray(s.v8Combat.history) ? s.v8Combat.history : [];
+  const v10 = s && s.v10Combat && Array.isArray(s.v10Combat.history) ? s.v10Combat.history : [];
+  const seen = {};
+  function keyOf(id){
+    const text = str(id || '');
+    return text.indexOf('v10_') === 0 ? text.slice(4) : text;
+  }
+  let other = 0;
+  v8.forEach(function(row){
+    if(!row || row.win !== true) return;
+    if(str(row.source || '') === 'arena') return;
+    const k = keyOf(row.id);
+    if(!k || seen[k]) return;
+    seen[k] = true; other++;
+  });
+  v10.forEach(function(row){
+    if(!row || row.win !== true) return;
+    if(str(row.source || '') === 'arena') return;
+    if(row.status && row.status !== 'won') return;
+    const k = keyOf(row.id);
+    if(!k || seen[k]) return;
+    seen[k] = true; other++;
+  });
+  return arena + other;
+}
+function achPeople(s){
+  const b = s && s.v8Bonds && s.v8Bonds.people && typeof s.v8Bonds.people === 'object' ? Object.keys(s.v8Bonds.people).length : 0;
+  const c = s && s.v9Crew && typeof s.v9Crew === 'object' ? s.v9Crew : {};
+  const crew = arr(c.reds).length + arr(c.followers).length + arr(c.disciples).length + arr(c.sectDisciples).length;
+  const npc = arr(s && s.npcs).filter(function(n){ return n && n.alive !== false && n.v8Known === true; }).length;
+  return Math.max(0, b + crew + npc);
+}
+function achSectInfo(s){
+  const old = s && s.v9Sect && typeof s.v9Sect === 'object' ? s.v9Sect : {};
+  const now = s && s.v10Sect && typeof s.v10Sect === 'object' ? s.v10Sect : {};
+  const oldRank = Math.max(0, round(old.rank, 0));
+  const newRank = Math.max(0, round(now.rank, 0));
+  const buildings = now.buildings && typeof now.buildings === 'object' ? Object.keys(now.buildings).filter(function(k){
+    const row = now.buildings[k];
+    return row && Math.max(0, round(row.level, 0)) > 0;
+  }).length : 0;
+  const cores = arr(now.coreDisciples).filter(function(d){ return d && d.alive !== false; }).length;
+  const oldDisciples = arr(old.disciples).length;
+  const crewSect = arr(s && s.v9Crew && s.v9Crew.sectDisciples).length;
+  const groupPop = arr(now.groups).reduce(function(n, g){ return n + Math.max(0, num(g && g.count, 0)); }, 0);
+  const population = Math.max(0, groupPop + oldDisciples + crewSect);
+  const legacySect = !!(s && s.sect && s.sect !== 'wanderer' && s.sect !== 'none');
+  const created = now.created === true || oldRank > 0 || oldDisciples > 0 || crewSect > 0 || legacySect;
+  const score = Math.max(0, round(
+    oldRank * 3 + newRank * 4 + buildings * 2 + cores * 2 +
+    (arr(old.disciples).length + cores + groupPop / 20) +
+    num(old.contribution, 0) / 30 + num(old.prestige, 0) / 40 +
+    num(now.resources && now.resources.influence, 0) / 20
+  ));
+  return {
+    created:created, buildings:buildings, cores:cores, oldDisciples:oldDisciples, crewSect:crewSect,
+    population:population, rank:newRank, score:score,
+    firstDisciple:(cores + oldDisciples + crewSect) > 0
+  };
+}
+function achExploreInfo(s){
+  const e = s && s.v10Explore && typeof s.v10Explore === 'object' ? s.v10Explore : {};
+  const st = e.stats && typeof e.stats === 'object' ? e.stats : {};
+  const sec = e.secret && typeof e.secret === 'object' ? e.secret : {};
+  const sst = sec.stats && typeof sec.stats === 'object' ? sec.stats : {};
+  const explored = Math.max(0, round(st.locationsExplored, 0));
+  const secretRuns = Math.max(Math.max(0, round(sst.runs, 0)), Math.max(0, round(st.secretRuns, 0)));
+  const dungeons = Math.max(0, round(st.dungeonsCleared, 0));
+  const bosses = Math.max(0, round(st.bossesDefeated, 0));
+  const events = Math.max(0, round(st.eventsJoined, 0));
+  const treasures = Math.max(0, round(st.treasuresFound, 0));
+  const relics = Array.isArray(sec.relics) ? sec.relics.length : arr(s && s.v9Secret && s.v9Secret.relics).length;
+  const crossSet = {};
+  const v7 = s && s.v7Cosmos && s.v7Cosmos.visited && typeof s.v7Cosmos.visited === 'object' ? s.v7Cosmos.visited : {};
+  Object.keys(v7).forEach(function(id){
+    const row = v7[id];
+    if(id !== 'qingming' && row && Math.max(0, round(row.visits, 0)) > 0) crossSet[id] = true;
+  });
+  const exWorlds = e.worlds && typeof e.worlds === 'object' ? e.worlds : {};
+  Object.keys(exWorlds).forEach(function(id){
+    const ws = exWorlds[id];
+    if(id !== 'qingming' && ws && Math.max(0, round(ws.visits, 0)) > 0) crossSet[id] = true;
+  });
+  const crossWorlds = Object.keys(crossSet).length;
+  const score = explored + secretRuns + dungeons + bosses + events + treasures + relics + crossWorlds;
+  return { explored:explored, secretRuns:secretRuns, dungeons:dungeons, bosses:bosses, events:events, treasures:treasures, relics:relics, crossWorlds:crossWorlds, score:score };
+}
+function achStoryLifeKey(s){
+  const story = s && s.v55Story && typeof s.v55Story === 'object' ? s.v55Story : {};
+  return [
+    Math.max(0, Math.round(Number(s && s.reincarnations) || 0)),
+    Math.max(1, Math.round(Number(s && s.generation) || 1)),
+    Math.max(0, Math.round(Number(story.startedAt) || 0)),
+    String((s && s.lifeSeed) || '')
+  ].join('|');
+}
+function achStoryIsBoundary(entry){
+  if(!entry || typeof entry !== 'object') return false;
+  if(entry.type === 'rebirth' || entry.type === 'inherit' || entry.type === 'mig') return true;
+  return entry.type === 'life' && /^人生剧本\s*·/.test(String(entry.title || ''));
+}
+function achStoryInfo(s){
+  const mt = s && s.mingTu && typeof s.mingTu === 'object' ? s.mingTu : {};
+  const v10 = s && s.v10Story && s.v10Story.stats && typeof s.v10Story.stats === 'object' ? s.v10Story.stats : {};
+  const v10Choices = Math.max(0, round(v10.choices, 0));
+  const lifeKey = achStoryLifeKey(s);
+  let scene = 0;
+  const sc = mt.sceneChoice && typeof mt.sceneChoice === 'object' ? mt.sceneChoice : null;
+  if(sc && typeof sc.lifeKey === 'string' && sc.lifeKey === lifeKey){
+    scene = Math.max(0, round(sc.count, 0));
+  } else {
+    const book = Array.isArray(mt.book) ? mt.book : [];
+    let count = 0, hasBoundary = false;
+    for(let i = 0; i < book.length; i++){
+      const entry = book[i];
+      if(achStoryIsBoundary(entry)){ hasBoundary = true; break; }
+      if(entry && entry.type === 'scene') count++;
+    }
+    if(!hasBoundary){
+      const startedAt = Math.max(0, Math.round(Number(s && s.v55Story && s.v55Story.startedAt) || 0));
+      let provable = 0;
+      for(let i = 0; i < book.length; i++){
+        const entry = book[i];
+        if(!entry || entry.type !== 'scene') continue;
+        if(entry.lifeKey === lifeKey) provable++;
+        else if(!entry.lifeKey && startedAt > 0 && Number(entry.month) > startedAt) provable++;
+      }
+      count = provable;
+    }
+    scene = count;
+  }
+  scene = Math.max(scene, v10Choices);
+  const events = Math.max(0, round(v10.events, 0));
+  const butterflies = Math.max(0, round(v10.butterflies, 0));
+  const sagas = Math.max(0, round(v10.sagas, 0));
+  const hype = s && s.v9Hype && typeof s.v9Hype === 'object' ? s.v9Hype : {};
+  const bursts = Array.isArray(hype.bursts) ? hype.bursts.length : 0;
+  const hypeScore = Math.floor(Math.max(0, num(hype.value, 0)) / 50);
+  return { scene:scene, events:events, butterflies:butterflies, sagas:sagas, bursts:bursts, hypeScore:hypeScore, score:scene + events + butterflies + sagas + bursts + hypeScore };
+}
+function achLegacyScore(s){
+  const leg = s && s.v8Legacy && typeof s.v8Legacy === 'object' ? s.v8Legacy : {};
+  const now = s && s.v10Sect && s.v10Sect.legacy && typeof s.v10Sect.legacy === 'object' ? s.v10Sect.legacy : {};
+  const past = arr(now.pastSects).length;
+  return Math.max(0, round(num(s && s.reincarnations, 0) * 6 + num(s && s.generation, 1) + arr(leg.history).length * 2 + past * 3 + arr(s && s.endings).length));
+}
+function achCraftPick(key){
+  return function(s){
+    const c = craftState(s);
+    if(key === 'any') return c.anySuccess ? 1 : 0;
+    if(key === 'brew') return c.brewSuccess ? 1 : 0;
+    if(key === 'forge') return c.forgeSuccess ? 1 : 0;
+    if(key === 'prof') return c.profCount > 0 ? 1 : 0;
+    if(key === 'talisman') return c.talismanSuccess ? 1 : 0;
+    if(key === 'dual') return (c.brewSuccess ? 1 : 0) + (c.forgeSuccess ? 1 : 0);
+    if(key === 'brewPills') return c.brewPills + c.v7Brew + c.legacyPill;
+    if(key === 'forgeCount') return c.forged + c.legacyEquip;
+    if(key === 'harvests') return c.harvests;
+    if(key === 'built') return c.builtLevels;
+    if(key === 'profCount') return c.profCount;
+    if(key === 'maxRank') return c.maxRank;
+    return c.totalCraft;
+  };
+}
+
 const ACHIEVEMENT_GROUPS = [
   {
     id:'life', label:'岁月', titles:['初入人间','三月尘缘','半载风雨','一年灯火','两载春秋','四载寒暑','六载行舟','十载问道','十五载云烟','二十载人间','卅载风霜','四十载山河','五十载星霜','六十载归途','七十五载长明','百载尘缘','百五十载古卷','二百载道碑','三百载天章','五百载万古'],
     thresholds:[1,3,6,12,24,48,72,120,180,240,360,480,600,720,900,1200,1800,2400,3600,6000],
-    measure:s => nowMonth(s)
+    kind:'cumulative', logic:'cumulative', unit:'月', measureKey:'worldMonths',
+    formula:'按实际经历月份（世界月份 worldMonths）计算，不是现实时间。',
+    condition:function(n){ return '实际经历达到第 ' + n + ' 月（按世界月份计算，不是现实时间）'; },
+    action:'推进时间或经历事件，让世界月份继续增长。',
+    verify:'已核对：measure = nowMonth(s)（s.worldMonths）；无旧版额外写入；出生第 1 月仅解锁身份纪念 life_01。',
+    measure:function(s){ return nowMonth(s); },
+    overrides:{ 0:{ kind:'identity', condition:'初入人间：实际经历达到第 1 月（出生纪念）', action:'出生即记录，无需额外操作。' } }
   },
   {
     id:'cultivation', label:'修行', titles:['引气入体','炼气初成','筑基有望','灵台清明','金丹在望','元婴初现','化神观海','炼虚合道','返虚见性','洞玄问真','太乙照命','大罗临尘','仙君执道','仙王镇界','仙尊重临','仙帝开天','道祖遗篇','混元归一','永恒不灭','彼岸超脱'],
     thresholds:[1,2,3,5,8,12,18,25,35,45,60,80,100,125,150,180,210,240,270,300],
-    measure:s => Math.max(0, Math.round(num(s.realm, 0) * 10 + num(s.layer, 0) + (num(s.qi, 0) > 0 ? 1 : 0)))
+    kind:'cumulative', logic:'cumulative', unit:'进度', measureKey:'realm*13+layer',
+    formula:'境界 × 13 + 层数，是修行进度；不把灵气余量（qi > 0）算作进境。',
+    condition:function(n){ return '修行进度达到 ' + n + '（境界 × 13 + 层数，不把灵气余量计作进境）'; },
+    action:'在修炼页吐纳、破境或渡劫，提高境界与层数。',
+    verify:'已核对：measure = realm*13 + layer；去掉旧版 qi>0 的 +1 伪进度；初始炼气一层 = 1，仅解锁身份纪念 cultivation_01。',
+    measure:function(s){ return Math.max(0, round(num(s && s.realm, 0) * 13 + Math.max(1, round(num(s && s.layer, 1))), 0)); },
+    overrides:{ 0:{ kind:'identity', condition:'引气入体：出生即为炼气一层（身份纪念）', action:'出生即记录，无需额外操作。' } }
   },
   {
     id:'battle', label:'战斗', titles:['初试锋芒','小胜一场','连战三场','十战成名','擂台常客','百战不退','越级而胜','以一敌众','破阵先锋','斩将夺旗','镇场高手','一域豪雄','诸天战将','万军辟易','不败传说','战神临世','以道压天','逆伐仙神','万劫不磨','战道极巅'],
     thresholds:[1,2,4,8,12,20,30,45,60,80,100,140,180,240,320,420,550,700,900,1200],
-    measure:s => {
-      const a = s.v9Arena || {};
-      const history = s.v8Combat && Array.isArray(s.v8Combat.history) ? s.v8Combat.history.length : 0;
-      return Math.max(0, round(a.wins, 0) + round(a.losses, 0) + history + Math.max(0, round(a.streak, 0)) * 2);
-    }
+    kind:'cumulative', logic:'cumulative', unit:'胜场', measureKey:'battleWins(arena.wins + v8Combat/v10Combat non-arena wins deduped)',
+    formula:'只计真实胜场：天骄榜胜场 + 非擂台战斗胜场（按战斗 id 去重）；败场、和局与连胜加成不计。',
+    condition:function(n){ return '累计胜场达到 ' + n + '（只计真实胜利，败场、和局与连胜加成不计）'; },
+    action:'前往天骄榜或秘境挑战对手并取得胜利。',
+    verify:'已核对：measure = 真实胜场（arena.wins 与非擂台 v8Combat/v10Combat 胜场去重）；旧版把 losses、history 条数与连胜×2 计入，已修复战败当胜利。',
+    measure:function(s){ return achBattleWins(s); }
   },
   {
     id:'wealth', label:'财富', titles:['囊中十石','百石之家','千石小富','万石豪商','一方巨贾','商路初通','诸天行商','富甲一城','富甲一域','金玉满堂','灵石如山','神藏初聚','万宝来朝','财可通神','富甲诸天','仙金满库','大道生财','永续灵脉','天河为仓','万古第一商'],
-    thresholds:[10,30,60,100,200,500,1000,2000,5000,10000,20000,50000,100000,200000,500000,1000000,2500000,5000000,10000000,20000000],
-    measure:s => {
-      const a = s.v9Auction || {}, t = s.v8Trade || {};
-      const inv = t.inventory && typeof t.inventory === 'object' ? Object.values(t.inventory).reduce((n, v) => n + Math.max(0, num(v, 0)), 0) : 0;
-      return Math.max(0, round(num(s.stones, 0) + num(a.reputation, 0) * 10 + inv * 25, 0));
-    }
+    thresholds:[10,100,1000,10000,20000,50000,100000,200000,500000,1000000,2000000,5000000,10000000,20000000,50000000,100000000,200000000,500000000,1000000000,2000000000],
+    kind:'cumulative', logic:'cumulative', unit:'灵石', measureKey:'stones',
+    formula:'按当前实际持有的灵石计算，不含拍卖声望折算与行货库存估值。',
+    condition:function(n){ return '持有灵石达到 ' + n + '（按实际灵石计算，不含拍卖声望与行货估值）'; },
+    action:'行商、接单、劳作或出售货物，积累灵石。',
+    verify:'已核对：measure = s.stones；移除 v9Auction.reputation×10 与 v8Trade.inventory×25 的综合折算，修复综合值冒充精确金额；前四门槛对齐十/百/千/万石。',
+    measure:function(s){ return Math.max(0, round(num(s && s.stones, 0), 0)); }
   },
   {
     id:'people', label:'人物', titles:['一见如故','几位故人','知交三人','红颜在侧','追随相随','人情往来','故人成网','桃李初成','门下有人','亲随满堂','故交遍野','一呼百应','群英来投','众生相记','红尘有念','同行者众','知己满天下','万古故人录','诸天群像','红尘不孤'],
     thresholds:[1,2,3,5,8,12,18,25,35,45,60,80,100,125,150,180,220,270,330,400],
-    measure:s => {
-      const b = s.v8Bonds && s.v8Bonds.people ? Object.keys(s.v8Bonds.people).length : 0;
-      const c = s.v9Crew || {};
-      const crew = arr(c.reds).length + arr(c.followers).length + arr(c.disciples).length + arr(c.sectDisciples).length;
-      const npc = arr(s.npcs).filter(n => n && n.alive !== false && n.v8Known === true).length;
-      return b + crew + npc;
-    }
+    kind:'cumulative', logic:'cumulative', unit:'人物', measureKey:'people(bonds + crew + known alive npcs)',
+    formula:'故人录条目 + 红颜 + 追随者 + 弟子 + 宗门弟子 + 已结识且健在的故人，是人物缘分综合值。',
+    condition:function(n){ return '人物缘分进度达到 ' + n + '（故人录 + 红颜 + 追随者 + 弟子 + 宗门弟子 + 已识健在故人）'; },
+    action:'在人间与故人叙旧、结交、收徒或结缘。',
+    verify:'已核对：measure = v8Bonds.people 键数 + v9Crew 红颜/追随者/弟子/宗门弟子 + npcs 中 v8Known 且健在；初始为 0，未发现旧版伪记录。',
+    measure:function(s){ return achPeople(s); }
   },
   {
     id:'sect', label:'宗门', titles:['初立山门','收得首徒','外门成列','内门初开','一峰之主','小有名望','一方小宗','名门气象','州域名宗','大教气象','天下名门','圣地雏形','仙朝格局','道统不朽','诸天霸主','万宗来朝','上界总坛','跨世山门','诸天议会','万古第一宗'],
-    thresholds:[1,2,4,7,10,15,20,30,40,55,70,90,110,140,180,230,300,400,550,750],
-    measure:s => {
-      const old = s.v9Sect || {}, now = s.v10Sect || {};
-      const built = now.buildings && typeof now.buildings === 'object' ? Object.keys(now.buildings).length : 0;
-      const cores = arr(now.coreDisciples).length;
-      const disciples = arr(old.disciples).length + cores + arr(now.groups).reduce((n, g) => n + Math.max(0, num(g && g.count, 0)), 0) / 20;
-      return Math.max(0, round(num(old.rank, 0) * 3 + num(now.rank, 0) * 4 + built * 2 + cores * 2 + disciples + num(old.contribution, 0) / 30 + num(old.prestige, 0) / 40 + num(now.resources && now.resources.influence, 0) / 20));
+    thresholds:[1,1,4,1,3,15,20,30,40,55,70,90,110,140,180,230,300,400,550,750],
+    kind:'cumulative', logic:'cumulative', unit:'宗门', measureKey:'sectScore(oldRank*3 + newRank*4 + buildings*2 + cores*2 + disciples + contribution/30 + prestige/40 + influence/20)',
+    formula:'旧宗门品阶 × 3 + 新宗门品阶 × 4 + 建筑数 × 2 + 核心弟子 × 2 + 弟子数（含分组人数 ÷ 20）+ 贡献 ÷ 30 + 声望 ÷ 40 + 影响力 ÷ 20，是宗门综合值。',
+    condition:function(n){ return '宗门综合值达到 ' + n + '（旧宗品阶×3 + 新宗品阶×4 + 建筑×2 + 核心弟子×2 + 弟子数 + 贡献÷30 + 声望÷40 + 影响力÷20）'; },
+    action:'在宗门页建设山门、招收弟子、提升品阶或参与宗门战。',
+    verify:'已核对：行为项用 v10Sect.created / 弟子数 / rank 真实字段；累计项用宗门综合值；初始为 0；旧档无 V10 宗门数据时为 0。',
+    measure:function(s){ return achSectInfo(s).score; },
+    overrides:{
+      0:{ kind:'behavior', measureKey:'sect.created', condition:'建立或承续自己的山门（V10Sect.created 或旧宗记录）', action:'在宗门页开宗立派或承续旧宗山门。', measure:function(s){ return achSectInfo(s).created ? 1 : 0; } },
+      1:{ kind:'behavior', measureKey:'sect.firstDisciple', condition:'收得第一名弟子（核心弟子、旧宗弟子或宗门弟子任一）', action:'在宗门页招收一名弟子。', measure:function(s){ return achSectInfo(s).firstDisciple ? 1 : 0; } },
+      2:{ kind:'cumulative', measureKey:'sect.population', condition:'门下弟子达到 4 人（外门与旧宗弟子合计）', action:'招收外门弟子或收徒，扩充门下。', measure:function(s){ return achSectInfo(s).population; } },
+      3:{ kind:'behavior', measureKey:'sect.rank>=1', condition:'宗门品阶提升到第 1 阶（真实升阶，非初始状态）', action:'在宗门页提升宗门品阶。', measure:function(s){ return achSectInfo(s).rank >= 1 ? 1 : 0; } },
+      4:{ kind:'cumulative', measureKey:'sect.rank', condition:'宗门品阶达到第 3 阶', action:'继续经营宗门，提升品阶。', measure:function(s){ return achSectInfo(s).rank; } }
     }
   },
   {
     id:'explore', label:'探索', titles:['踏出一步','初探一界','两界行者','三界留痕','五界闻名','秘境初入','秘境常客','古地寻踪','星路初通','万界有路','诸天舆图','绝地归来','遗境寻宝','界门常客','星海行舟','太虚问路','秘境之主','万界留名','诸天尽览','彼岸行者'],
     thresholds:[1,2,4,7,10,15,20,28,36,46,58,72,88,106,128,152,180,214,255,300],
-    measure:s => {
-      const cos = s.v7Cosmos || {}, sec = s.v9Secret || {}, ex = s.v10Explore || {};
-      const visited = cos.visited && typeof cos.visited === 'object' ? Object.keys(cos.visited).length : 0;
-      const hist = arr(sec.history).length;
-      const relics = arr(sec.relics).length;
-      const found = ex.discovered && typeof ex.discovered === 'object' ? Object.keys(ex.discovered).length : (ex.visited && typeof ex.visited === 'object' ? Object.keys(ex.visited).length : 0);
-      return visited * 5 + hist + relics + found * 2 + Math.max(0, round(sec.rank, 0) / 10);
-    }
+    kind:'cumulative', logic:'cumulative', unit:'探索', measureKey:'explore(explored + secretRuns + dungeons + bosses + events + treasures + relics + crossWorlds)',
+    formula:'已探索地点 + 秘境历程 + 副本通关 + 击败首领 + 参与事件 + 所得奇藏 + 遗物 + 跨界（不含初始本界），是探索综合值。',
+    condition:function(n){ return '探索进度达到 ' + n + '（已探索地点 + 秘境历程 + 副本通关 + 击败首领 + 遗物 + 跨界（不含初始本界）+ 参与事件 + 奇藏）'; },
+    action:'在诸天探索页探路、探索地点、进入秘境、挑战副本或跨界远行。',
+    verify:'已核对：measure 使用 v10Explore.stats.locationsExplored/secret/dungeon/boss/events/treasures、secret.relics 与非 qingming 跨界；不含初始落脚地点与初始本界，修复初始地点当跨界。',
+    measure:function(s){ return achExploreInfo(s).score; },
+    overrides:{ 0:{ kind:'behavior', condition:'完成第一次真实探索行动（探索地点、秘境、副本、跨界或世界事件；初始落脚点不计）', action:'在诸天探索页探路并探索一个地点。', measure:function(s){ return achExploreInfo(s).score > 0 ? 1 : 0; } } }
   },
   {
     id:'craft', label:'百艺', titles:['初识炉火','炼成一丹','器成一件','百草入门','丹香初起','炼器小成','符成一张','灵植初熟','洞府初开','百艺傍身','丹器双绝','一艺宗师','百匠来问','灵田满园','神兵出炉','仙丹九转','富甲一艺','百艺通神','造化在手','万象皆器'],
-    thresholds:[1,2,4,7,11,16,22,30,40,52,66,82,100,122,148,178,214,256,306,380],
-    measure:s => {
-      const cs = s.v34 && s.v34.craftSkill ? s.v34.craftSkill : {};
-      const levels = Object.values(cs).reduce((n, x) => n + Math.max(0, num(x && x.lv, 0)), 0);
-      const bag = s.bag && typeof s.bag === 'object' ? Object.keys(s.bag).length : 0;
-      const items = arr(s.customItems).length + arr(s.customRecipes).length;
-      const craft = s.v10Craft || {};
-      return levels + Math.floor(bag / 2) + items + (craft.created ? 5 : 0);
+    thresholds:[1,1,1,1,3,3,1,1,1,2,2,4,20,10,10,30,60,120,200,300],
+    kind:'cumulative', logic:'cumulative', unit:'成品', measureKey:'craftState.totalCraft',
+    formula:'真实百艺成功记录：V10Craft.stats.brewed/forged、08 economy.crafted 事实、V7Alchemy 成功历程、stats.crafts 旧版成功与 V10Estate 采收/建造；不把背包字段、购买、拾取、赠送、旧物、打开界面或失败算作制作。',
+    condition:function(n){ return '累计百艺成品达到 ' + n + ' 件（炼丹、炼器、画符与旧版成功记录）'; },
+    action:'持续炼丹、炼器、画符与采收，积累真实百艺成品。',
+    verify:'已核对：不读取 s.bag 键数/库存/customItems；成功来源为 V10Craft.stats.brewed/forged、08 economy.crafted 事实（按 id 去重，data.count 为批量数量）、V7Alchemy.history(kind=brew)、stats.crafts 与 customRecipes.crafted、V10Estate.harvests/fac；修复初始库存当制作。',
+    measure:achCraftPick('total'),
+    overrides:{
+      0:{ kind:'behavior', measureKey:'craft.anySuccess', condition:'亲手炼丹、炼器或画符成功产出一次成品（购买、拾取、赠送、旧物、打开界面与失败取消不计）', action:'去百艺或洞府开炉，亲手成功炼丹、炼器或画符一次。', measure:achCraftPick('any') },
+      1:{ kind:'behavior', measureKey:'craft.brewSuccess', condition:'亲手炼丹成功产出一枚丹药（购买、拾取、赠送、旧物、零数量字段与炸炉不计）', action:'在百艺炼丹炉备齐丹方与药材，亲手炼成一炉丹。', measure:achCraftPick('brew') },
+      2:{ kind:'behavior', measureKey:'craft.forgeSuccess', condition:'亲手炼器成功产出一件器物（购买、拾取、赠送、旧物、零数量字段与炼废不计）', action:'在百艺炼器炉备齐图纸与炼材，亲手打造一件器物。', measure:achCraftPick('forge') },
+      3:{ kind:'behavior', measureKey:'craft.profCount>0', condition:'在百艺拜入第一门手艺（真实 learnProf，打开界面不算）', action:'在百艺拜入一门手艺（首门免费）。', measure:achCraftPick('prof') },
+      4:{ kind:'cumulative', measureKey:'craft.brewPills + v7Brew + legacyPill', condition:'累计成功炼出 3 枚丹药（含批量与自动代工成功，按成功事实去重）', action:'继续炼丹，批量或单炉成功都会累计真实成品。', measure:achCraftPick('brewPills') },
+      5:{ kind:'cumulative', measureKey:'craft.forged + legacyEquip', condition:'累计成功炼出 3 件器物（含旧版炼器成功记录）', action:'继续炼器，成功出炉才累计。', measure:achCraftPick('forgeCount') },
+      6:{ kind:'behavior', measureKey:'craft.talismanSuccess', condition:'亲手画符成功制成 1 张灵符（购买、赠送与失败不计）', action:'在洞府自创画符，备齐符料成功画出一张灵符。', measure:achCraftPick('talisman') },
+      7:{ kind:'behavior', measureKey:'craft.harvests', condition:'在洞府灵田种下灵植并成功采收 1 次（初始灵田与购买种子不算）', action:'在洞府灵田播种，成熟后采收一次。', measure:achCraftPick('harvests') },
+      8:{ kind:'behavior', measureKey:'craft.builtLevels', condition:'在洞府扩建任意设施 1 级（真实建造，打开界面不算）', action:'在洞府设施页扩建任意设施一级。', measure:achCraftPick('built') },
+      9:{ kind:'cumulative', measureKey:'craft.profCount', condition:'拜入 2 门百艺手艺', action:'再拜入第二门百艺手艺。', measure:achCraftPick('profCount') },
+      10:{ kind:'behavior', measureKey:'craft.brewSuccess + craft.forgeSuccess', condition:'炼丹与炼器各成功产出至少一次', action:'分别完成一次真实炼丹与一次真实炼器。', measure:achCraftPick('dual') },
+      11:{ kind:'cumulative', measureKey:'craft.maxRank', condition:'将任意一门百艺练到宗师阶（第 4 阶）', action:'反复炼丹或炼器积累职业经验，把任一职业升到宗师。', measure:achCraftPick('maxRank') },
+      12:{ kind:'cumulative', measureKey:'craft.totalCraft', condition:'累计百艺成品达到 20 件（炼丹、炼器、画符与旧版成功记录）', action:'持续炼丹、炼器、画符与采收，积累真实百艺成品。', measure:achCraftPick('total') },
+      13:{ kind:'cumulative', measureKey:'craft.harvests', condition:'灵田累计成功采收 10 次', action:'反复在洞府灵田播种并采收。', measure:achCraftPick('harvests') },
+      14:{ kind:'cumulative', measureKey:'craft.forged + legacyEquip', condition:'累计成功炼器 10 件', action:'继续炼器，成功出炉才累计。', measure:achCraftPick('forgeCount') },
+      15:{ kind:'cumulative', measureKey:'craft.brewPills + v7Brew + legacyPill', condition:'累计成功炼出 30 枚丹药', action:'继续炼丹，批量或自动代工成功都会累计。', measure:achCraftPick('brewPills') },
+      16:{ kind:'cumulative', measureKey:'craft.totalCraft', condition:'累计百艺成品达到 60 件', action:'持续炼丹、炼器、画符与采收，积累真实百艺成品。', measure:achCraftPick('total') },
+      17:{ kind:'cumulative', measureKey:'craft.totalCraft', condition:'累计百艺成品达到 120 件', action:'持续炼丹、炼器、画符与采收，积累真实百艺成品。', measure:achCraftPick('total') }
     }
   },
   {
     id:'story', label:'故事', titles:['命途落笔','初逢奇遇','一折回响','三折成章','十折小传','爽点初鸣','连击成势','万人惊愕','故事成卷','因果有痕','旧事重提','诸天留声','红尘成书','传奇初章','万古奇谈','仙途画卷','命途无终','因果如织','诸天演义','万古仙途'],
     thresholds:[1,2,4,7,12,20,30,45,65,90,120,160,210,270,340,420,520,640,780,1000],
-    measure:s => {
-      const book = s.mingTu && Array.isArray(s.mingTu.book) ? s.mingTu.book.length : 0;
-      const bursts = s.v9Hype && Array.isArray(s.v9Hype.bursts) ? s.v9Hype.bursts.length : 0;
-      const chron = Array.isArray(s.chronicle) ? s.chronicle.length : 0;
-      const hype = s.v9Hype ? Math.floor(num(s.v9Hype.value, 0) / 50) : 0;
-      return book + bursts + Math.floor(chron / 5) + hype;
-    }
+    kind:'cumulative', logic:'cumulative', unit:'故事', measureKey:'story(scene + v10Story.events + butterflies + sagas + bursts + hype/50)',
+    formula:'真实命途抉择（V34 场景 + V10 剧情线分项计数）+ V10 剧情事件 + 蝴蝶效应 + 剧情线 + 爽点爆发 + 热度 ÷ 50，是故事综合值，不是选择次数；出生手札与初始纪事不计。',
+    condition:function(n){ return '故事进度达到 ' + n + '（真实命途抉择 + V10 剧情事件 + 蝴蝶效应 + 剧情线 + 爽点爆发 + 热度，不含出生手札与初始纪事）'; },
+    action:'在命途页做出真实抉择，推进 V10 剧情线或触发奇遇。',
+    verify:'已核对：measure 使用 sceneChoice/sceneCount 同口径纯计算（真实 scene 抉择，排除 birth life 手札）+ v10Story.stats(events/butterflies/sagas，choices 仅作下界)+ v9Hype；不再用 mingTu.book.length 与初始 chronicle 条数，修复出生手札当多次选择。',
+    measure:function(s){ return achStoryInfo(s).score; },
+    overrides:{ 0:{ kind:'behavior', condition:'完成第一次真实命途抉择（出生手札、人生剧本与初始纪事不计）', action:'在命途页做出第一个真实抉择。' } }
   },
   {
     id:'legacy', label:'传承', titles:['第一世','薪火再续','三代之家','卷宗初成','旧物相随','残经入世','因果未了','前世回声','道痕不灭','跨世成约','家族初立','血脉相续','故人转世','山门再兴','诸世留名','万古一脉','轮回掌灯','宿命回廊','永恒道统','诸天由我'],
     thresholds:[1,2,4,7,11,16,22,30,40,52,66,82,100,122,150,182,220,265,320,400],
-    measure:s => {
-      const leg = s.v8Legacy || {}, now = s.v10Sect || {};
-      const past = arr(now.legacy && now.legacy.pastSects).length;
-      return Math.max(0, round(num(s.reincarnations, 0) * 6 + num(s.generation, 1) + arr(leg.history).length * 2 + past * 3 + arr(s.endings).length));
-    }
+    kind:'cumulative', logic:'cumulative', unit:'传承', measureKey:'legacy(reincarnations*6 + generation + history*2 + pastSects*3 + endings)',
+    formula:'转世次数 × 6 + 世代数 + 传承历史条数 × 2 + 前世宗门数 × 3 + 已达成结局数，是传承综合值。',
+    condition:function(n){ return '传承综合值达到 ' + n + '（转世次数×6 + 世代数 + 传承历史×2 + 前世宗门×3 + 已达成结局数）'; },
+    action:'经历结局、转世传承或留下前世宗门，积累跨世传承。',
+    verify:'已核对：measure 使用 reincarnations/generation/v8Legacy.history/v10Sect.legacy.pastSects/endings；初始第 1 世仅解锁身份纪念 legacy_01；未发现旧版伪记录。',
+    measure:function(s){ return achLegacyScore(s); },
+    overrides:{ 0:{ kind:'identity', condition:'第一世：出生即为第一世（身份纪念）', action:'出生即记录，无需额外操作。' } }
   }
 ];
-const ACH_SUFFIX = ['· 初境','· 小成','· 精熟','· 名动','· 大成','· 绝巅','· 传说','· 神话','· 无极','· 唯一'];
 function achievementDefs(){
   const out = [];
   ACHIEVEMENT_GROUPS.forEach(group => {
     group.thresholds.forEach((threshold, index) => {
+      const ov = group.overrides && group.overrides[index] ? group.overrides[index] : {};
+      const hidden = index >= 18;
       const title = group.titles[index] || (group.label + ' · ' + (index + 1));
+      const baseLogic = ov.kind || group.kind || 'cumulative';
+      const kind = hidden ? 'hidden' : baseLogic;
+      const condition = ov.condition || (typeof group.condition === 'function' ? group.condition(threshold) : (group.label + '达到 ' + threshold));
       out.push({
         id:group.id + '_' + String(index + 1).padStart(2, '0'),
         group:group.id,
         groupLabel:group.label,
-        index,
-        title,
-        condition:group.label + '达到 ' + threshold,
-        threshold,
-        hidden:index >= 18
+        index:index,
+        title:title,
+        kind:kind,
+        logic:baseLogic,
+        condition:condition,
+        threshold:threshold,
+        hidden:hidden,
+        unit:ov.unit || group.unit || '',
+        measureKey:ov.measureKey || group.measureKey || group.id,
+        formula:group.formula || '',
+        action:ov.action || group.action || '',
+        verify:ov.verify || group.verify || '已核对：判定数据源见 measureKey；未凭标题猜测历史。',
+        measure:typeof ov.measure === 'function' ? ov.measure : group.measure
       });
     });
   });
   return out;
 }
 const ACHIEVEMENTS = achievementDefs();
+
 
 const MODULE_META = {
   V10Story:{ id:'story', label:'逆天改命', group:'命途', api:'V10Story', desc:'剧情、特殊人生、蝴蝶效应与多结局' },
@@ -813,32 +1129,73 @@ function diagnostics(s){
   };
 }
 
+function achievementKindLabel(kind){
+  if(kind === 'behavior') return '具体行为';
+  if(kind === 'cumulative') return '累计数值';
+  if(kind === 'identity') return '身份纪念';
+  if(kind === 'hidden') return '隐藏目标';
+  return '累计数值';
+}
+function achievementValueOf(s, def){
+  try { return Math.max(0, num(def.measure(s), 0)); }
+  catch(_){ return 0; }
+}
+function achievementProgressText(item){
+  const value = Math.max(0, num(item.value, 0));
+  const threshold = Math.max(0, num(item.threshold, 0));
+  const remaining = threshold - value;
+  if(item.kind === 'identity') return value >= threshold ? '已记录（身份纪念）' : '尚未记录';
+  if(item.group === 'life'){
+    return '当前第 ' + round(value, 0) + ' 月 / 目标第 ' + round(threshold, 0) + ' 月' +
+      (remaining > 0 ? ' · 再过 ' + round(remaining, 0) + ' 个月' : ' · 已达门槛，等待记录');
+  }
+  if(item.group === 'wealth'){
+    return '当前灵石 ' + round(value, 0) + ' / ' + round(threshold, 0) + ' 灵石' +
+      (remaining > 0 ? ' · 还差 ' + round(remaining, 0) + ' 灵石' : ' · 已达门槛，等待记录');
+  }
+  if(item.group === 'battle'){
+    return '当前胜场 ' + round(value, 0) + ' / ' + round(threshold, 0) + ' 胜' +
+      (remaining > 0 ? ' · 还差 ' + round(remaining, 0) + ' 胜' : ' · 已达门槛，等待记录');
+  }
+  if(item.group === 'craft' && item.kind === 'behavior'){
+    return (value >= threshold ? '已完成' : '未完成') + '（' + round(value, 0) + ' / ' + round(threshold, 0) + '）';
+  }
+  if(item.group === 'craft'){
+    return '当前百艺成品 ' + round(value, 0) + ' / ' + round(threshold, 0) + ' 件' +
+      (remaining > 0 ? ' · 还差 ' + round(remaining, 0) + ' 件' : ' · 已达门槛，等待记录');
+  }
+  if(item.group === 'cultivation'){
+    return '当前修行进度 ' + round(value, 0) + ' / ' + round(threshold, 0) +
+      (remaining > 0 ? ' · 还差 ' + round(remaining, 0) : ' · 已达门槛，等待记录');
+  }
+  const label = item.group === 'story' ? '故事综合值' : (item.groupLabel + '综合值');
+  return '当前' + label + ' ' + round(value, 0) + ' / ' + round(threshold, 0) +
+    (remaining > 0 ? ' · 还差 ' + round(remaining, 0) : ' · 已达门槛，等待记录');
+}
+function achievementAudit(){
+  return ACHIEVEMENTS.map(def => ({
+    id:def.id,
+    group:def.group,
+    groupLabel:def.groupLabel,
+    index:def.index,
+    title:def.title,
+    kind:def.kind,
+    kindLabel:achievementKindLabel(def.kind),
+    logic:def.logic,
+    hidden:def.hidden,
+    threshold:def.threshold,
+    condition:def.condition,
+    unit:def.unit,
+    measureKey:def.measureKey,
+    formula:def.formula,
+    action:def.action,
+    verify:def.verify
+  }));
+}
 function achievementValue(s, groupId){
   const g = ACHIEVEMENT_GROUPS.find(x => x.id === groupId);
   if(!g) return 0;
-  try { return Math.max(0, num(g.measure(s), 0)); }
-  catch(_){ return 0; }
-}
-function checkAchievements(s){
-  s = stateNow(s);
-  if(!s) return [];
-  const c = ensure(s);
-  const unlocked = [];
-  const month = nowMonth(s);
-  ACHIEVEMENT_GROUPS.forEach(group => {
-    const value = achievementValue(s, group.id);
-    group.thresholds.forEach((threshold, index) => {
-      const id = group.id + '_' + String(index + 1).padStart(2, '0');
-      if(value >= threshold && !c.achievements[id]){
-        c.achievements[id] = { at:month, group:group.id };
-        unlocked.push(ACHIEVEMENTS.find(x => x.id === id));
-      }
-    });
-  });
-  if(unlocked.length){
-    unlocked.forEach(row => { if(row) log(s, 'achievement', '成就解锁：' + row.title, row.id); });
-  }
-  return unlocked.filter(Boolean);
+  return achievementValueOf(s, g);
 }
 function achievementList(s, opts){
   s = stateNow(s);
@@ -846,12 +1203,32 @@ function achievementList(s, opts){
   const c = ensure(s);
   const all = !opts || opts.all !== false;
   return ACHIEVEMENTS.filter(row => all || !row.hidden || c.achievements[row.id]).map(row => {
-    const group = ACHIEVEMENT_GROUPS.find(g => g.id === row.group);
-    return Object.assign({}, row, {
-      unlocked:!!c.achievements[row.id],
-      unlockedAt:c.achievements[row.id] ? c.achievements[row.id].at : 0,
-      value:group ? achievementValue(s, group.id) : 0
-    });
+    const unlocked = !!c.achievements[row.id];
+    const value = achievementValueOf(s, row);
+    const out = {
+      id:row.id,
+      group:row.group,
+      groupLabel:row.groupLabel,
+      index:row.index,
+      title:row.title,
+      kind:row.kind,
+      kindLabel:achievementKindLabel(row.kind),
+      logic:row.logic,
+      condition:row.condition,
+      threshold:row.threshold,
+      hidden:row.hidden,
+      unit:row.unit,
+      measureKey:row.measureKey,
+      formula:row.formula,
+      action:row.action,
+      verify:row.verify,
+      unlocked:unlocked,
+      unlockedAt:unlocked ? Math.max(0, round(c.achievements[row.id].at, 0)) : 0,
+      value:value
+    };
+    out.progressText = achievementProgressText(out);
+    out.nextAction = (!unlocked && !row.hidden) ? row.action : '';
+    return out;
   });
 }
 function achievementGroups(s){
@@ -866,9 +1243,78 @@ function achievementGroups(s){
       value:achievementValue(s, group.id),
       unlocked:items.filter(x => x.unlocked).length,
       total:items.length,
+      formula:group.formula || '',
+      measureKey:group.measureKey || group.id,
       next:items.find(x => !x.unlocked) || null
     };
   });
+}
+function achievementNextGoal(s){
+  s = stateNow(s);
+  if(!s) return null;
+  const rows = achievementList(s, { all:true });
+  const groupOrder = ACHIEVEMENT_GROUPS.map(g => g.id);
+  const candidates = [];
+  rows.forEach(function(item){
+    if(item.unlocked || item.hidden) return;
+    const threshold = item.threshold;
+    if(!(threshold > 0) || !Number.isFinite(threshold)) return;
+    const value = Math.max(0, num(item.value, 0));
+    candidates.push({
+      item:item,
+      gi:groupOrder.indexOf(item.group),
+      value:value,
+      threshold:threshold,
+      remaining:threshold - value
+    });
+  });
+  const upcoming = candidates.filter(function(c){ return c.remaining > 0; });
+  let pick = null;
+  if(upcoming.length){
+    const life = upcoming.filter(function(c){ return c.item.group === 'life' && c.remaining <= 12; });
+    if(life.length){
+      life.sort(function(a, b){ return a.remaining - b.remaining || a.item.index - b.item.index; });
+      pick = life[0];
+    } else {
+      upcoming.sort(function(a, b){ return a.remaining - b.remaining || a.gi - b.gi || a.item.index - b.item.index; });
+      pick = upcoming[0];
+    }
+  } else {
+    const met = candidates.slice().sort(function(a, b){ return a.threshold - b.threshold || a.gi - b.gi || a.item.index - b.item.index; });
+    pick = met[0] || null;
+  }
+  if(!pick) return null;
+  return {
+    id:pick.item.id,
+    group:pick.item.group,
+    groupLabel:pick.item.groupLabel,
+    title:pick.item.title,
+    value:pick.value,
+    threshold:pick.threshold,
+    remaining:pick.remaining,
+    progressText:pick.item.progressText,
+    nextAction:pick.item.nextAction,
+    condition:pick.item.condition
+  };
+}
+function checkAchievements(s){
+  s = stateNow(s);
+  if(!s) return [];
+  const c = ensure(s);
+  const unlocked = [];
+  const month = nowMonth(s);
+  ACHIEVEMENTS.forEach(def => {
+    if(c.achievements[def.id]) return;
+    const value = achievementValueOf(s, def);
+    if(value >= def.threshold){
+      c.achievements[def.id] = { at:month, group:def.group };
+      unlocked.push(def);
+    }
+  });
+  if(unlocked.length){
+    unlocked.forEach(row => { if(row) log(s, 'achievement', '成就解锁：' + row.title, row.id); });
+  }
+  return unlocked.filter(Boolean);
 }
 
 function boot(){
@@ -897,6 +1343,8 @@ window.V10Core = {
   achievements:ACHIEVEMENTS,
   achievementGroups,
   achievementList,
+  achievementAudit,
+  achievementNextGoal,
   checkAchievements,
   pushError,
   guard,

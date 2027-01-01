@@ -18,22 +18,22 @@ const METRICS = {
   cultivation:{
     label:'修行',
     composite:true,
-    formula:'境界 × 10 + 层数 + 灵气在身（灵气大于 0 时加 1），是修行综合值。'
+    formula:'境界 × 13 + 层数，是修行进度；不把灵气余量（qi > 0）算作进境。'
   },
   battle:{
     label:'战斗',
-    composite:true,
-    formula:'擂台胜场 + 擂台负场 + 战斗记录条数 + 连胜 × 2，是战斗综合值，不是胜场数。'
+    composite:false,
+    formula:'只计真实胜场：天骄榜胜场 + 非擂台战斗胜场（按战斗 id 去重）；败场、和局与连胜加成不计。'
   },
   wealth:{
     label:'财富',
-    composite:true,
-    formula:'灵石 + 拍卖声望 × 10 + 行商库存数量 × 25，是财富综合值，不是现有灵石数。'
+    composite:false,
+    formula:'按当前实际持有的灵石计算，不含拍卖声望折算与行货库存估值。'
   },
   people:{
     label:'人物',
     composite:true,
-    formula:'故人录条目 + 红颜 + 追随者 + 弟子 + 宗门弟子 + 已结识且健在的故人，是人物综合值。'
+    formula:'故人录条目 + 红颜 + 追随者 + 弟子 + 宗门弟子 + 已结识且健在的故人，是人物缘分综合值。'
   },
   sect:{
     label:'宗门',
@@ -43,17 +43,17 @@ const METRICS = {
   explore:{
     label:'探索',
     composite:true,
-    formula:'已访世界 × 5 + 秘境历史条数 + 遗物数 + 已发现地点 × 2 + 秘境品阶 ÷ 10，是探索综合值。'
+    formula:'已探索地点 + 秘境历程 + 副本通关 + 击败首领 + 参与事件 + 所得奇藏 + 遗物 + 跨界（不含初始本界），是探索综合值；初始落脚地点不计。'
   },
   craft:{
     label:'百艺',
     composite:true,
-    formula:'技艺等级总和 + 背包物品种类 ÷ 2（向下取整）+ 自创物品与配方数 + 开启炼制加 5，是百艺综合值。'
+    formula:'真实百艺成功记录：炼丹成品 + 炼器成品 + 画符 + 旧版成功记录 + 灵植采收等；不把背包字段、购买、拾取、赠送、旧物、打开界面或失败算作制作。'
   },
   story:{
     label:'故事',
     composite:true,
-    formula:'命途书页 + 爽点爆发次数 + 编年史条数 ÷ 5（向下取整）+ 热度值 ÷ 50（向下取整），是故事综合值，不是选择次数。'
+    formula:'真实命途抉择（V34 场景 + V10 剧情线分项计数）+ V10 剧情事件 + 蝴蝶效应 + 剧情线 + 爽点爆发 + 热度 ÷ 50，是故事综合值，不是选择次数；出生手札与初始纪事不计。'
   },
   legacy:{
     label:'传承',
@@ -92,12 +92,20 @@ function loadModel(s, C){
       groupLabel:str(raw.groupLabel),
       index:Math.max(0, Math.round(num(raw.index, 0))),
       title:str(raw.title) || '未命名成就',
+      kind:str(raw.kind) || 'cumulative',
+      kindLabel:str(raw.kindLabel),
+      logic:str(raw.logic),
       condition:str(raw.condition),
       threshold:Math.max(0, num(raw.threshold, 0)),
       hidden:raw.hidden === true,
       unlocked:raw.unlocked === true,
       unlockedAt:Math.max(0, Math.round(num(raw.unlockedAt, 0))),
-      value:Math.max(0, num(raw.value, 0))
+      value:Math.max(0, num(raw.value, 0)),
+      progressText:str(raw.progressText),
+      nextAction:str(raw.nextAction),
+      formula:str(raw.formula),
+      measureKey:str(raw.measureKey),
+      unit:str(raw.unit)
     };
   });
   const groups = [];
@@ -156,11 +164,23 @@ function loadModel(s, C){
     total:total,
     unlocked:unlocked,
     hiddenLocked:hiddenLocked,
-    labelById:labelById
+    labelById:labelById,
+    nextGoal:(C && typeof C.achievementNextGoal === 'function') ? C.achievementNextGoal(s) : null
   };
 }
 
 function pickGoal(model){
+  if(model.nextGoal && model.nextGoal.id){
+    for(let gi = 0; gi < model.groups.length; gi++){
+      const group = model.groups[gi];
+      const item = group.items.find(function(x){ return x.id === model.nextGoal.id; });
+      if(item){
+        const value = Math.max(0, num(item.value, group.value));
+        const threshold = Math.max(0, num(item.threshold, 0));
+        return { group:group, item:item, gi:gi, value:value, threshold:threshold, remaining:threshold - value };
+      }
+    }
+  }
   const candidates = [];
   model.groups.forEach(function(group, gi){
     group.items.forEach(function(item){
@@ -213,25 +233,16 @@ function renderGoal(gs, model, e){
     const c = gs.candidate;
     const group = c.group;
     const item = c.item;
-    const isLife = group.metric.composite === false || group.id === 'life';
-    const met = c.remaining <= 0;
     const pct = c.threshold > 0 ? clamp(c.value / c.threshold * 100, 0, 100) : 0;
-    let main;
-    if(isLife){
-      main = met
-        ? '已达门槛，等待经历自动记录 · 当前第 ' + fmtInt(c.value) + ' 月 / 目标第 ' + fmtInt(c.threshold) + ' 月'
-        : '再过 ' + fmtInt(c.remaining) + ' 个月 · 当前第 ' + fmtInt(c.value) + ' 月 / 目标第 ' + fmtInt(c.threshold) + ' 月';
-    } else {
-      main = met
-        ? group.label + '综合值已达门槛，等待经历自动记录 · 当前 ' + fmtInt(c.value) + ' / ' + fmtInt(c.threshold)
-        : group.label + '综合值 ' + fmtInt(c.value) + ' / ' + fmtInt(c.threshold) + '，还差 ' + fmtInt(c.remaining);
-    }
+    const main = item.progressText || (group.label + '综合值 ' + fmtInt(c.value) + ' / ' + fmtInt(c.threshold));
+    const nextLine = item.nextAction ? '<p class="cyux-ach-next"><b>下一步</b>：' + e(item.nextAction) + '</p>' : '';
     return {
       meta:'来自 · ' + group.label,
       html:'<div class="cyux-ach-goal-card">' +
         '<div class="cyux-ach-goal-head">' + tag(group.label) + '<b>' + e(item.title) + '</b></div>' +
         '<p class="cyux-ach-goal-main">' + e(main) + '</p>' +
         '<div class="cyux-ach-bar" role="progressbar" aria-label="下个目标进度" aria-valuemin="0" aria-valuemax="' + e(fmtInt(c.threshold)) + '" aria-valuenow="' + e(fmtInt(Math.min(c.value, c.threshold))) + '"><i style="width:' + e(pct.toFixed(1)) + '%"></i></div>' +
+        nextLine +
         '<p class="cyux-ach-source"><b>来源</b>：' + e(group.metric.formula) + '</p>' +
         '</div>'
     };
@@ -328,22 +339,15 @@ function renderItem(item, group, e){
   }
   const value = Math.max(0, num(item.value, group.value));
   const threshold = Math.max(0, item.threshold);
-  const remaining = threshold - value;
   const pct = threshold > 0 ? clamp(value / threshold * 100, 0, 100) : 0;
-  const isLife = group.metric.composite === false || group.id === 'life';
-  let progress;
-  if(isLife){
-    progress = '当前第 ' + fmtInt(value) + ' 月 / 目标第 ' + fmtInt(threshold) + ' 月' +
-      (remaining > 0 ? ' · 再过 ' + fmtInt(remaining) + ' 个月' : ' · 已达门槛，等待记录');
-  } else {
-    progress = '当前综合值 ' + fmtInt(value) + ' / ' + fmtInt(threshold) +
-      (remaining > 0 ? ' · 还差 ' + fmtInt(remaining) : ' · 已达门槛，等待记录');
-  }
+  const progress = item.progressText || ('当前 ' + fmtInt(value) + ' / ' + fmtInt(threshold));
+  const nextLine = item.nextAction ? '<span class="cyux-ach-next"><b>下一步</b>：' + e(item.nextAction) + '</span>' : '';
   return '<div class="cyux-ach-item is-locked" data-cyux-state="locked">' +
     '<div class="cyux-ach-item-head"><b>' + e(item.title) + '</b></div>' +
     '<span class="cyux-ach-cond">' + e(item.condition) + '</span>' +
     '<div class="cyux-ach-ibar" aria-hidden="true"><i style="width:' + e(pct.toFixed(1)) + '%"></i></div>' +
     '<span class="cyux-ach-progress">' + e(progress) + '</span>' +
+    nextLine +
     '</div>';
 }
 
@@ -361,17 +365,8 @@ function renderGroup(group, openId, e){
   } else if(done){
     summaryNext = GROUP_DONE_TEXT;
   } else if(nextVisible){
-    const value = Math.max(0, num(nextVisible.value, group.value));
-    const threshold = Math.max(0, nextVisible.threshold);
-    const remaining = threshold - value;
-    const isLife = group.metric.composite === false || group.id === 'life';
-    if(isLife){
-      summaryNext = '下一目标：' + nextVisible.title + '（第 ' + fmtInt(threshold) + ' 月' +
-        (remaining > 0 ? '，再过 ' + fmtInt(remaining) + ' 个月' : '，已达门槛') + '）';
-    } else {
-      summaryNext = '下一目标：' + nextVisible.title + '（' + group.label + '综合值 ' + fmtInt(value) + ' / ' + fmtInt(threshold) +
-        (remaining > 0 ? '，还差 ' + fmtInt(remaining) : '，已达门槛') + '）';
-    }
+    const summary = nextVisible.progressText || ('当前 ' + fmtInt(nextVisible.value) + ' / ' + fmtInt(nextVisible.threshold));
+    summaryNext = '下一目标：' + nextVisible.title + '（' + summary + '）';
   } else if(lockedHidden > 0){
     summaryNext = HIDDEN_REMAIN_TEXT;
   } else {

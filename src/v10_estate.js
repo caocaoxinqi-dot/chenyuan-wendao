@@ -51,6 +51,10 @@ function ensure(s){
   if(!e.deco || typeof e.deco !== 'object' || Array.isArray(e.deco)) e.deco = {};
   if(!Array.isArray(e.visitors)) e.visitors = [];
   if(!Array.isArray(e.log)) e.log = [];
+  if(!e.qstock || typeof e.qstock !== 'object' || Array.isArray(e.qstock)) e.qstock = {};
+  if(!e.paused || typeof e.paused !== 'object' || Array.isArray(e.paused)) e.paused = {};
+  if(e.autoPay === undefined) e.autoPay = true;
+  if(!Array.isArray(e.bills)) e.bills = [];
   if(e.aura === undefined) e.aura = 0;
   if(e.climate === undefined) e.climate = '温';
   if(e.lastTick === undefined) e.lastTick = 0;
@@ -84,12 +88,115 @@ function growthBonus(s){
 function yieldBonus(s){
   return 1 + facLv(s, 'field') * 0.05 + facLv(s, 'garden') * 0.04 + facLv(s, 'array') * 0.03 + craftBonus(s, 'herbYield');
 }
+function isPaused(e, id){ return !!(e && e.paused && e.paused[id]); }
+function recordBook(s, cat, amount, text){
+  try { if(window.V10Economy && typeof V10Economy.recordBook === 'function') return V10Economy.recordBook(s, cat, amount, text, 'estate'); } catch(_){ void 0; }
+  return null;
+}
 function upkeepOf(s){
   const e = ensure(s);
   let cost = 0;
-  I.FACILITIES.forEach(function(f){ cost += num(f.upkeep, 0) * facLv(s, f.id); });
+  I.FACILITIES.forEach(function(f){ if(!isPaused(e, f.id)) cost += num(f.upkeep, 0) * facLv(s, f.id); });
   e.workers.forEach(function(w){ cost += num(w.wage, 0); });
   return Math.round(cost);
+}
+function monthlyBill(s){
+  const e = ensure(s);
+  let facilities = 0, workers = 0;
+  const rows = [];
+  I.FACILITIES.forEach(function(f){
+    const lv = facLv(s, f.id);
+    if(!lv) return;
+    const cost = num(f.upkeep, 0) * lv;
+    const paused = isPaused(e, f.id);
+    if(!paused) facilities += cost;
+    rows.push({ id:f.id, name:f.name, lv:lv, upkeep:cost, paused:paused });
+  });
+  e.workers.forEach(function(w){ workers += num(w.wage, 0); });
+  return { facilities:Math.round(facilities), workers:Math.round(workers), total:Math.round(facilities + workers),
+    autoPay:e.autoPay !== false, rows:rows, note:'每月维护在月初结算，灵石不足时不自动举债，设施停转或荒废一级' };
+}
+function setAutoPay(s, on){
+  const e = ensure(s);
+  e.autoPay = !!on;
+  e.log.unshift({ at:nowMonth(s), text:e.autoPay ? '恢复月度维护自动结算' : '暂停月度自动扣款，设施暂歇' });
+  if(e.log.length > 20) e.log.length = 20;
+  return { ok:true, autoPay:e.autoPay, msg:e.autoPay ? '已恢复月度维护自动结算' : '已暂停月度自动扣款，洞府设施暂歇' };
+}
+function setPaused(s, id, on){
+  const e = ensure(s);
+  const f = I.FACILITY_BY_ID[id];
+  if(!f) return { ok:false, msg:'没有这座设施' };
+  if(facLv(s, id) < 1) return { ok:false, msg:'尚未建成「' + f.name + '」' };
+  e.paused[id] = !!on;
+  if(!on) delete e.paused[id];
+  return { ok:true, paused:!!on, upkeep:on ? 0 : num(f.upkeep, 0) * facLv(s, id), msg:(on ? '暂停' : '恢复') + '「' + f.name + '」，月维护 ' + (on ? 0 : num(f.upkeep, 0) * facLv(s, id)) };
+}
+function pauseAll(s, on){
+  const e = ensure(s);
+  I.FACILITIES.forEach(function(f){ if(facLv(s, f.id) > 0){ if(on) e.paused[f.id] = true; else delete e.paused[f.id]; } });
+  return { ok:true, paused:!!on, msg:on ? '已暂停全部设施，维护暂停' : '已恢复全部设施' };
+}
+function transportCapacity(s){
+  const e = ensure(s);
+  let cap = 0;
+  e.beasts.forEach(function(b){
+    const def = I.BEAST_BY_ID[b.id];
+    if(!def) return;
+    cap += 2 + Math.max(1, num(b.lv, 1)) + num(b.awake, 0) * 2 + Math.floor(def.tier / 2);
+  });
+  return Math.round(cap);
+}
+function normQArr(arr){
+  const out = [0, 0, 0, 0, 0];
+  for(let i = 0; i < 5; i++) out[i] = Math.max(0, Math.round(num(arr && arr[i], 0)));
+  return out;
+}
+function reconcileMatQ(e, s, matId){
+  const bagCount = api().bag(s, matId);
+  let arr = normQArr(e.qstock ? e.qstock[matId] : null);
+  let sum = arr.reduce(function(x, y){ return x + y; }, 0);
+  if(sum < bagCount){ arr[1] += bagCount - sum; sum = bagCount; }
+  else if(sum > bagCount){ let cut = sum - bagCount; for(let i = 0; i < 5 && cut > 0; i++){ const t = Math.min(arr[i], cut); arr[i] -= t; cut -= t; } }
+  if(bagCount <= 0){ delete e.qstock[matId]; return [0, 0, 0, 0, 0]; }
+  e.qstock[matId] = arr;
+  return arr.slice();
+}
+function matQuality(s, matId){
+  const e = ensure(s);
+  const bagCount = api().bag(s, matId);
+  const arr = normQArr(e.qstock ? e.qstock[matId] : null);
+  let sum = arr.reduce(function(x, y){ return x + y; }, 0);
+  if(sum < bagCount) arr[1] += bagCount - sum;
+  else if(sum > bagCount){ let cut = sum - bagCount; for(let i = 0; i < 5 && cut > 0; i++){ const t = Math.min(arr[i], cut); arr[i] -= t; cut -= t; } }
+  return arr;
+}
+function addMatQ(s, matId, quality, n){
+  const e = ensure(s);
+  const q = clamp(Math.round(num(quality, 2)), 1, 5);
+  const arr = reconcileMatQ(e, s, matId);
+  api().addBag(s, matId, n);
+  arr[q - 1] += Math.max(0, Math.round(num(n, 0)));
+  e.qstock[matId] = arr;
+  return arr.slice();
+}
+function consumeMat(s, matId, qty, minQuality){
+  qty = Math.max(0, Math.round(num(qty, 0)));
+  if(!qty) return { ok:true, qty:0, quality:0 };
+  const e = ensure(s);
+  if(api().bag(s, matId) < qty) return { ok:false, code:'missing', msg:'灵材不足' };
+  const arr = reconcileMatQ(e, s, matId);
+  const minQ = Math.max(1, Math.min(5, Math.round(num(minQuality, 1))));
+  const plan = arr.slice();
+  let left = qty, weighted = 0;
+  for(let q = minQ - 1; q < 5 && left > 0; q++){
+    const take = Math.min(plan[q], left);
+    if(take > 0){ plan[q] -= take; left -= take; weighted += take * (q + 1); }
+  }
+  if(left > 0) return { ok:false, code:'quality', msg:'达标灵材不足（需 ' + minQ + ' 品以上，缺 ' + left + ' 份）' };
+  api().takeBag(s, matId, qty);
+  if(plan.reduce(function(x, y){ return x + y; }, 0) <= 0) delete e.qstock[matId]; else e.qstock[matId] = plan;
+  return { ok:true, qty:qty, quality:Math.round(weighted / qty * 10) / 10, minQuality:minQ };
 }
 
 /* ══════════ 设施 ══════════ */
@@ -100,11 +207,13 @@ function build(s, id){
   const lv = facLv(s, id);
   if(lv >= f.maxLv) return { ok:false, msg:'「' + f.name + '」已至 ' + f.maxLv + ' 级' };
   const cost = buildCost(s, id);
-  if(api().money(s) < cost) return { ok:false, msg:'灵石不足（需 ' + cost + '）' };
+  if(api().money(s) < cost) return { ok:false, code:'money', cost:cost, upkeep:num(f.upkeep, 0) * (lv + 1), msg:'灵石不足（需 ' + cost + '，月维护 ' + num(f.upkeep, 0) * (lv + 1) + '）' };
   api().addMoney(s, -cost);
   e.fac[id] = lv + 1;
+  if(e.paused && e.paused[id]) delete e.paused[id];
+  recordBook(s, 'upkeep', -cost, '扩建「' + f.name + '」至 ' + e.fac[id] + ' 级');
   craftTrain(s, 'array', 6);
-  return { ok:true, lv:e.fac[id], msg:'「' + f.name + '」扩建至 ' + e.fac[id] + ' 级' };
+  return { ok:true, lv:e.fac[id], cost:cost, upkeep:num(f.upkeep, 0) * e.fac[id], msg:'「' + f.name + '」扩建至 ' + e.fac[id] + ' 级（耗 ' + cost + '，月维护 ' + num(f.upkeep, 0) * e.fac[id] + '）' };
 }
 
 /* ══════════ 灵植 ══════════ */
@@ -147,16 +256,19 @@ function harvest(s, idx, silent){
     qty = Math.max(1, Math.round(qty * 0.7));
   }
   if(mut) qty = Math.round(qty * 1.2);
-  api().addBag(s, matId, qty);
+  const qBase = 1 + facLv(s, 'garden') + (e.climate === p.climate ? 1 : 0) + (mut ? 2 : 0) + (rnd(seed, 'q') < clamp(0.12 + craftBonus(s, 'herbQuality'), 0, 0.5) ? 1 : 0);
+  const quality = clamp(Math.round(qBase), 1, 5);
+  addMatQ(s, matId, quality, qty);
   if(!silent || rnd(seed, 's') < 0.5) e.seeds[plot.plantId] = num(e.seeds[plot.plantId], 0) + 1;
   e.plots.splice(idx, 1);
   e.harvests += 1;
   const xp = Math.round(p.xp * (mut ? 2 : 1));
   craftTrain(s, 'herb', xp);
   const mname = (I.MAT_BY_ID[matId] || {}).name || matId;
-  if(!silent) e.log.unshift({ at:now, text:'收得「' + mname + '」×' + qty + (mut ? '（变异！）' : '') });
+  const qname = (I.QUALITY_NAMES && I.QUALITY_NAMES[quality - 1]) || ('第' + quality + '品');
+  if(!silent) e.log.unshift({ at:now, text:'收得「' + mname + '」×' + qty + '（' + qname + '）' + (mut ? ' 变异！' : '') });
   if(e.log.length > 20) e.log.length = 20;
-  return { ok:true, mat:matId, name:mname, qty:qty, mutated:mut, xp:xp, msg:'收获「' + mname + '」×' + qty + (mut ? '（变异）' : '') };
+  return { ok:true, mat:matId, name:mname, qty:qty, quality:quality, qualityName:qname, mutated:mut, xp:xp, msg:'收获「' + mname + '」×' + qty + '（' + qname + '）' + (mut ? '（变异）' : '') };
 }
 function harvestAll(s){
   const e = ensure(s);
@@ -225,17 +337,26 @@ function buyBeast(s, beastId){
   e.beasts.push({ uid:'b' + e.seq, id:beastId, lv:1, at:nowMonth(s), produceAt:nowMonth(s) + b.months, awake:0, breedAt:nowMonth(s) + b.breedAt });
   return { ok:true, msg:'收得灵兽「' + b.name + '」' };
 }
+function beastYield(s, b, def){
+  const e = ensure(s);
+  const pen = facLv(s, 'pen');
+  const qty = Math.max(1, Math.round(def.produceQty * (1 + pen * 0.08 + craftBonus(s, 'beastProduce')) + Math.max(0, num(b.lv, 1) - 1) * 0.2));
+  const qBase = 1 + Math.floor(pen / 2) + Math.floor((num(b.lv, 1) - 1) / 2) + num(b.awake, 0);
+  const quality = clamp(Math.round(qBase), 1, 5);
+  return { qty:qty, quality:quality, qualityName:(I.QUALITY_NAMES && I.QUALITY_NAMES[quality - 1]) || ('第' + quality + '品') };
+}
 function collectBeast(s, uid){
   const e = ensure(s);
   const b = e.beasts.filter(function(x){ return x.uid === uid; })[0];
   if(!b) return { ok:false, msg:'没有这只灵兽' };
   const def = I.BEAST_BY_ID[b.id];
+  if(!def) return { ok:false, msg:'灵兽已失' };
   if(nowMonth(s) < b.produceAt) return { ok:false, msg:'尚未产出' };
-  const qty = Math.max(1, Math.round(def.produceQty * (1 + facLv(s, 'pen') * 0.08 + craftBonus(s, 'beastProduce'))));
-  api().addBag(s, def.produce, qty);
+  const y = beastYield(s, b, def);
+  addMatQ(s, def.produce, y.quality, y.qty);
   b.produceAt = nowMonth(s) + def.months;
   craftTrain(s, 'beast', 4 + def.tier);
-  return { ok:true, qty:qty, msg:'「' + def.name + '」产出 ×' + qty };
+  return { ok:true, qty:y.qty, quality:y.quality, qualityName:y.qualityName, mat:def.produce, msg:'「' + def.name + '」产出 ×' + y.qty + '（' + y.qualityName + '）' };
 }
 function breedBeast(s, a, b){
   const e = ensure(s);
@@ -382,6 +503,41 @@ function resolveVisitor(s, i){
 }
 
 /* ══════════ 月度推进 ══════════ */
+function facProduce(s, m){
+  const e = ensure(s);
+  let changed = 0;
+  const qn = function(q){ return (I.QUALITY_NAMES && I.QUALITY_NAMES[q - 1]) || ('第' + q + '品'); };
+  const lvMine = facLv(s, 'mine');
+  if(lvMine > 0 && !isPaused(e, 'mine')){
+    const seed = seedOf(s) + '|mine|' + m;
+    const tier = clamp(1 + Math.floor((lvMine - 1) / 3), 1, 4);
+    const list = I.matsOfTier(tier);
+    if(list.length){
+      const mat = list[Math.floor(rnd(seed, 'k') * list.length) % list.length];
+      const qty = 1 + Math.floor(lvMine / 2) + (rnd(seed, 'b') < 0.35 ? 1 : 0);
+      const quality = clamp(1 + Math.floor(lvMine / 3) + (rnd(seed, 'q') < 0.25 ? 1 : 0), 1, 5);
+      addMatQ(s, mat.id, quality, qty);
+      e.log.unshift({ at:m, text:'矿洞采得「' + mat.name + '」×' + qty + '（' + qn(quality) + '）' });
+      changed++;
+    }
+  }
+  [['orchard', 2, '果园'], ['pond', 3, '鱼塘']].forEach(function(row){
+    const id = row[0], lv = facLv(s, id);
+    if(lv < 1 || isPaused(e, id) || m % 2 !== 0) return;
+    const seed = seedOf(s) + '|' + id + '|' + m;
+    const tier = Math.min(3, row[1]);
+    const list = I.matsOfTier(tier);
+    if(!list.length) return;
+    const mat = list[Math.floor(rnd(seed, 'k') * list.length) % list.length];
+    const qty = Math.max(1, Math.floor(lv / 2) + (rnd(seed, 'b') < 0.4 ? 1 : 0));
+    const quality = clamp(1 + Math.floor(lv / 3) + (rnd(seed, 'q') < 0.2 ? 1 : 0), 1, 5);
+    addMatQ(s, mat.id, quality, qty);
+    e.log.unshift({ at:m, text:row[2] + '收得「' + mat.name + '」×' + qty + '（' + qn(quality) + '）' });
+    changed++;
+  });
+  if(e.log.length > 20) e.log.length = 20;
+  return changed;
+}
 function tick(s, now){
   const e = ensure(s);
   now = Math.max(1, Math.round(num(now, nowMonth(s))));
@@ -390,25 +546,51 @@ function tick(s, now){
   const from = e.lastTick ? e.lastTick + 1 : now;
   for(let m = Math.max(from, now - 24); m <= now; m++){
     e.lastTick = m;
+    const active = e.autoPay !== false;
     e.aura = Math.round(num(e.aura, 0) + auraPerMonth(s));
-    /* 自动采收：管家 */
-    const hasSteward = e.workers.some(function(w){ return w.role === 'steward'; });
-    if(hasSteward){
-      for(let i = e.plots.length - 1; i >= 0; i--){
-        if(m >= e.plots[i].growAt){ if(harvest(s, i, true).ok) changed++; }
+    if(active){
+      /* 自动采收：管家 */
+      const hasSteward = e.workers.some(function(w){ return w.role === 'steward'; });
+      if(hasSteward){
+        for(let i = e.plots.length - 1; i >= 0; i--){
+          if(m >= e.plots[i].growAt && !isPaused(e, 'field')){ if(harvest(s, i, true).ok) changed++; }
+        }
+        e.beasts.forEach(function(b){
+          const def = I.BEAST_BY_ID[b.id];
+          if(def && m >= b.produceAt && !isPaused(e, 'pen')){
+            const y = beastYield(s, b, def);
+            addMatQ(s, def.produce, y.quality, y.qty);
+            b.produceAt = m + def.months;
+            changed++;
+          }
+        });
       }
-      e.beasts.forEach(function(b){ const def = I.BEAST_BY_ID[b.id]; if(def && m >= b.produceAt){ api().addBag(s, def.produce, def.produceQty); b.produceAt = m + def.months; changed++; } });
-    }
-    /* 园丁催熟 */
-    e.workers.forEach(function(w){ if(w.role === 'gardener' && m % 2 === 0){ e.plots.forEach(function(p){ if(p.growAt > m) p.growAt -= 1; }); } });
-    /* 维护费 */
-    const up = upkeepOf(s);
-    if(up > 0){
-      if(api().money(s) >= up) api().addMoney(s, -up);
-      else {
-        api().addMoney(s, -api().money(s));
-        const ids = I.FACILITIES.filter(function(f){ return facLv(s, f.id) > 0; }).map(function(f){ return f.id; });
-        if(ids.length){ const id = ids[Math.floor(rnd(seedOf(s) + '|decay|' + m, 'k') * ids.length) % ids.length]; e.fac[id] = Math.max(0, e.fac[id] - 1); e.log.unshift({ at:m, text:'灵石不济，「' + I.FACILITY_BY_ID[id].name + '」荒废一级' }); changed++; }
+      /* 园丁催熟 */
+      if(!isPaused(e, 'field')) e.workers.forEach(function(w){ if(w.role === 'gardener' && m % 2 === 0){ e.plots.forEach(function(p){ if(p.growAt > m) p.growAt -= 1; }); } });
+      /* 矿洞/果园/鱼塘按月产出 */
+      changed += facProduce(s, m);
+      /* 维护费：不自动举债；灵石不足时不扣光，设施停转或荒废一级 */
+      const up = upkeepOf(s);
+      if(up > 0){
+        if(api().money(s) >= up){
+          api().addMoney(s, -up);
+          recordBook(s, 'upkeep', -up, '洞府月维护（第 ' + m + ' 月）');
+          e.bills.unshift({ at:m, amount:up, paid:true, short:0 });
+        } else {
+          const have = api().money(s);
+          const short = up - have;
+          const bill = { at:m, amount:up, paid:false, short:short, have:have };
+          const ids = I.FACILITIES.filter(function(f){ return facLv(s, f.id) > 0 && !isPaused(e, f.id); }).map(function(f){ return f.id; });
+          if(ids.length){
+            const id = ids[Math.floor(rnd(seedOf(s) + '|decay|' + m, 'k') * ids.length) % ids.length];
+            e.fac[id] = Math.max(0, e.fac[id] - 1);
+            bill.decayed = id;
+            e.log.unshift({ at:m, text:'灵石不济（缺 ' + short + '），未扣款，「' + I.FACILITY_BY_ID[id].name + '」荒废一级，可补缴或暂停设施' });
+            changed++;
+          }
+          e.bills.unshift(bill);
+        }
+        if(e.bills.length > 24) e.bills.length = 24;
       }
     }
     if(m % 3 === 0) changed += rollVisitor(s, m);
@@ -449,12 +631,19 @@ function panelHtml(s){
   const chips = tabs.map(function(t){ return '<button type="button" class="v8-chip' + (UI.tab === t ? ' on' : '') + '" data-v10s="tab" data-tab="' + t + '">' + tabName(t) + '</button>'; }).join('');
   let body = '';
   if(UI.tab === 'fac'){
+    const bill = monthlyBill(s);
+    const lastBill = e.bills.length ? e.bills[0] : null;
     body = I.FACILITIES.map(function(f){
       const lv = facLv(s, f.id);
-      return '<div class="v8-row"><b>' + esc(f.name) + ' ' + lv + '/' + f.maxLv + '</b><span>' + esc(f.desc) + ' · 维护 ' + f.upkeep * lv +
-        ' <button type="button" class="v8-inline-btn" data-v10s="build" data-id="' + f.id + '">扩建 ' + buildCost(s, f.id) + '</button></span></div>';
+      const paused = isPaused(e, f.id);
+      return '<div class="v8-row' + (paused ? ' o08-paused' : '') + '"><b>' + esc(f.name) + ' ' + lv + '/' + f.maxLv + (paused ? ' · 已暂停' : '') + '</b><span>' + esc(f.desc) + ' · 维护 ' + (paused ? 0 : f.upkeep * lv) +
+        ' <button type="button" class="v8-inline-btn" data-v10s="build" data-id="' + f.id + '">扩建 ' + buildCost(s, f.id) + '</button>' +
+        (lv > 0 ? '<button type="button" class="v8-inline-btn" data-v10s="pause" data-id="' + f.id + '">' + (paused ? '恢复' : '暂停') + '</button>' : '') + '</span></div>';
     }).join('') +
-      '<div class="v8-note">灵气 ' + Math.round(e.aura) + '（每月 +' + auraPerMonth(s) + '） · 防御 ' + defenseOf(s) + ' · 月维护 ' + upkeepOf(s) + '</div>' +
+      '<div class="v8-note">灵气 ' + Math.round(e.aura) + '（每月 +' + auraPerMonth(s) + '） · 防御 ' + defenseOf(s) + ' · 月维护 ' + bill.total +
+      (bill.facilities ? '（设施 ' + bill.facilities + ' / 人手 ' + bill.workers + '）' : '') + ' · 自动扣款 ' + (e.autoPay !== false ? '开' : '停') +
+      ' <button type="button" class="v8-inline-btn" data-v10s="autopay" data-on="' + (e.autoPay !== false ? '0' : '1') + '">' + (e.autoPay !== false ? '暂停自动扣款' : '恢复自动扣款') + '</button>' +
+      (lastBill && !lastBill.paid ? '<br><span class="o08-warn">上月维护欠缴 ' + lastBill.short + ' 灵石（未扣光、未举债）</span>' : '') + '</div>' +
       '<div class="v8-chips">' + Object.keys(DECO).map(function(k){ return '<button type="button" class="v8-chip" data-v10s="deco" data-id="' + k + '">' + esc(DECO[k].name) + '</button>'; }).join('') + '</div>';
   } else if(UI.tab === 'plot'){
     const plots = e.plots.map(function(p, i){
@@ -529,6 +718,8 @@ function handleClick(ev){
   let res = null;
   if(act === 'tab'){ UI.tab = el.getAttribute('data-tab') || 'fac'; res = { ok:true }; }
   else if(act === 'build') res = build(s, el.getAttribute('data-id'));
+  else if(act === 'pause'){ const id = el.getAttribute('data-id'); res = setPaused(s, id, !isPaused(ensure(s), id)); res.msg = res.msg || (res.ok ? '已切换设施状态' : '无法切换'); }
+  else if(act === 'autopay') res = setAutoPay(s, el.getAttribute('data-on') === '1');
   else if(act === 'deco') res = decorate(s, el.getAttribute('data-id'));
   else if(act === 'plant') res = plant(s, el.getAttribute('data-id'));
   else if(act === 'harvest') res = harvest(s, num(el.getAttribute('data-i'), 0));
@@ -574,6 +765,8 @@ window.V10Estate = {
   hire, fireWorker, trainWorker, resolveVisitor, rollVisitor,
   seclusion, secludeAscend,
   auraPerMonth, defenseOf, upkeepOf, facLv, plotCap, beastCap, growthBonus, yieldBonus,
+  monthlyBill, setAutoPay, setPaused, pauseAll, isPaused, transportCapacity, beastYield,
+  matQuality, addMatQ, consumeMat, reconcileMatQ,
   grantSeed:function(s, plantId, n){ return addSeed(s, plantId, n); }
 };
 })();

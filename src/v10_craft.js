@@ -78,6 +78,7 @@ function ensure(s){
   if(!Array.isArray(a.custom)) a.custom = [];
   if(!Array.isArray(a.log)) a.log = [];
   if(!Array.isArray(a.buffs)) a.buffs = [];
+  if(!a.qstock || typeof a.qstock !== 'object' || Array.isArray(a.qstock)) a.qstock = {};
   a.breakBonus = num(a.breakBonus, 0);
   a.seq = Math.round(num(a.seq, 0));
   if(a.auto === undefined) a.auto = null;
@@ -92,6 +93,7 @@ function ensure(s){
   if(!Array.isArray(f.items)) f.items = [];
   if(!f.equipped || typeof f.equipped !== 'object' || Array.isArray(f.equipped)) f.equipped = {};
   if(!f.plans || typeof f.plans !== 'object' || Array.isArray(f.plans)) f.plans = {};
+  if(!Array.isArray(f.failures)) f.failures = [];
   f.seq = Math.max(1, Math.round(num(f.seq, 1)));
   if(!c.stats || typeof c.stats !== 'object') c.stats = {};
   if(!c.order || typeof c.order !== 'object') c.order = null;
@@ -234,6 +236,62 @@ function pillOf(s, id){
   return null;
 }
 function isKnown(s, id){ return !!ensure(s).alch.known[id]; }
+function estateFacLv(s, id){
+  try { if(window.V10Estate && typeof V10Estate.facLv === 'function') return Math.max(0, Math.round(num(V10Estate.facLv(s, id), 0))); } catch(_){ void 0; }
+  return 0;
+}
+function notifyCrafted(s, kind, info){
+  try {
+    const O = window.CYOpen && window.CYOpen.economy;
+    if(O && typeof O.onCrafted === 'function') O.onCrafted(s, kind, info);
+  } catch(_){ void 0; }
+}
+/* 丹药品质库存：与 s.bag 数量对账，外部寄售/服丹后自动补齐或裁剪，避免双账 */
+function normQArr(arr){
+  const out = [0, 0, 0, 0, 0];
+  for(let i = 0; i < 5; i++) out[i] = Math.max(0, Math.round(num(arr && arr[i], 0)));
+  return out;
+}
+function reconcileQ(a, bagCount, id){
+  let arr = normQArr(a.qstock ? a.qstock[id] : null);
+  let sum = arr.reduce(function(x, y){ return x + y; }, 0);
+  if(sum < bagCount){ arr[1] += bagCount - sum; sum = bagCount; }
+  else if(sum > bagCount){
+    let cut = sum - bagCount;
+    for(let i = 0; i < 5 && cut > 0; i++){ const take = Math.min(arr[i], cut); arr[i] -= take; cut -= take; }
+  }
+  if(bagCount <= 0){ delete a.qstock[id]; return [0, 0, 0, 0, 0]; }
+  a.qstock[id] = arr;
+  return arr.slice();
+}
+function qualityStock(s, id){
+  const a = ensure(s).alch;
+  const bagCount = api().bag(s, id);
+  const raw = normQArr(a.qstock[id]);
+  let sum = raw.reduce(function(x, y){ return x + y; }, 0);
+  if(sum < bagCount) raw[1] += bagCount - sum;
+  else if(sum > bagCount){ let cut = sum - bagCount; for(let i = 0; i < 5 && cut > 0; i++){ const t = Math.min(raw[i], cut); raw[i] -= t; cut -= t; } }
+  return raw;
+}
+function consumePill(s, id, qty, minQuality){
+  qty = Math.max(0, Math.round(num(qty, 0)));
+  if(!qty) return { ok:true, qty:0, quality:0 };
+  const a = ensure(s).alch;
+  if(api().bag(s, id) < qty) return { ok:false, code:'missing', msg:'丹药不足' };
+  const arr = reconcileQ(a, api().bag(s, id), id);
+  const minQ = Math.max(1, Math.min(5, Math.round(num(minQuality, 1))));
+  let left = qty, picked = 0, weighted = 0;
+  const plan = arr.slice();
+  for(let q = minQ - 1; q < 5 && left > 0; q++){
+    const take = Math.min(plan[q], left);
+    if(take > 0){ plan[q] -= take; left -= take; picked += take; weighted += take * (q + 1); }
+  }
+  if(left > 0) return { ok:false, code:'quality', msg:'达标丹药不足（需 ' + minQ + ' 品以上，缺 ' + left + ' 枚）' };
+  api().takeBag(s, id, qty);
+  const rest = plan.reduce(function(x, y){ return x + y; }, 0);
+  if(rest <= 0) delete a.qstock[id]; else a.qstock[id] = plan;
+  return { ok:true, qty:qty, quality:Math.round(weighted / qty * 10) / 10, minQuality:minQ };
+}
 
 function costOf(s, pillId, batch){
   const p = pillOf(s, pillId); if(!p) return null;
@@ -258,8 +316,8 @@ function brew(s, pillId, opts){
   opts = opts || {};
   const c = ensure(s), a = c.alch;
   const p = pillOf(s, pillId);
-  if(!p) return { ok:false, msg:'没有这张丹方' };
-  if(!a.known[pillId]) return { ok:false, msg:'尚未掌握这张丹方' };
+  if(!p) return { ok:false, success:false, code:'unknown_pill', attempted:0, succeeded:0, failed:0, produced:0, output:null, msg:'没有这张丹方' };
+  if(!a.known[pillId]) return { ok:false, success:false, code:'missing_recipe', attempted:0, succeeded:0, failed:0, produced:0, output:null, msg:'尚未掌握这张丹方' };
   const batch = Math.max(1, Math.min(9, Math.round(num(opts.batch, 1))));
   const cost = costOf(s, pillId, batch);
   /* 药材替代：用高一两阶的药材按双倍数量替代 */
@@ -275,9 +333,9 @@ function brew(s, pillId, opts){
   }
   for(let i = 0; i < use.length; i++){
     const have = api().bag(s, use[i].id);
-    if(have < use[i].qty) return { ok:false, msg:'缺 ' + use[i].name + ' ×' + (use[i].qty - have) };
+    if(have < use[i].qty) return { ok:false, success:false, code:'missing_material', attempted:0, succeeded:0, failed:0, produced:0, output:null, msg:'缺 ' + use[i].name + ' ×' + (use[i].qty - have) };
   }
-  if(api().money(s) < cost.stones) return { ok:false, msg:'灵石不足（需 ' + cost.stones + '）' };
+  if(api().money(s) < cost.stones) return { ok:false, success:false, code:'missing_money', attempted:0, succeeded:0, failed:0, produced:0, output:null, msg:'灵石不足（需 ' + cost.stones + '）' };
 
   /* 扣料（先校验后扣除，原子） */
   for(let i = 0; i < use.length; i++) api().takeBag(s, use[i].id, use[i].qty);
@@ -295,7 +353,8 @@ function brew(s, pillId, opts){
     spread = Math.max.apply(null, hs) - Math.min.apply(null, hs);
   }
   const dev = Math.abs(heat - p.recipe.fire);
-  let succ = 0.88 - 0.12 * dev - 0.03 * spread + num(b.success, 0) + num(f.success, 0) + num(fl.success, 0) + 0.01 * levelOf(s, 'alch');
+  const roomLv = estateFacLv(s, 'alchRoom');
+  let succ = 0.88 - 0.12 * dev - 0.03 * spread + num(b.success, 0) + num(f.success, 0) + num(fl.success, 0) + 0.01 * levelOf(s, 'alch') + 0.02 * roomLv;
   if(f.grade < p.recipe.furnace) succ -= 0.22;
   const capBatch = Math.max(1, Math.round(num(f.qty, 1)));
   if(batch > capBatch) succ -= 0.05 * (batch - capBatch);
@@ -305,11 +364,12 @@ function brew(s, pillId, opts){
   if(!ok){
     a.log.unshift({ at:nowMonth(s), t:'炸炉', text:'炼制「' + p.name + '」火候失准，一炉皆毁。' });
     if(a.log.length > 30) a.log.length = 30;
-    return { ok:false, success:false, msg:'炸炉！「' + p.name + '」一炉皆毁', chance:succ };
+    return { ok:false, success:false, code:'failed', failure:'burst', attempted:1, succeeded:0, failed:1, produced:0, output:null,
+      consumed:{ mats:use, stones:cost.stones }, remedy:'retry', msg:'炸炉！「' + p.name + '」一炉皆毁', chance:succ };
   }
   const qRoll = rnd(seed, 'q');
   let qs = 0.12 + num(b.quality, 0) + num(fl.quality, 0) + qRoll * 0.55 +
-    (quick ? -0.06 : (dev === 0 ? 0.16 : 0) + (spread === 0 ? 0.05 : 0));
+    (quick ? -0.06 : (dev === 0 ? 0.16 : 0) + (spread === 0 ? 0.05 : 0)) + 0.025 * roomLv;
   const quality = qs >= 0.95 ? 5 : qs >= 0.75 ? 4 : qs >= 0.5 ? 3 : qs >= 0.28 ? 2 : 1;
   let count = batch;
   if(rnd(seed, 'd') < num(b.double, 0)) count *= 2;
@@ -320,14 +380,20 @@ function brew(s, pillId, opts){
     if(!survive){ count = Math.max(1, Math.round(count / 2)); tribNote = '丹劫降临，半数丹丸被天雷击碎！'; }
     else tribNote = '丹劫降临，丹丸历雷而不毁，气息更胜往昔！';
   }
+  reconcileQ(a, api().bag(s, pillId), pillId);
   api().addBag(s, pillId, count);
+  const qAfter = normQArr(a.qstock[pillId]);
+  qAfter[quality - 1] += count;
+  a.qstock[pillId] = qAfter;
   const xp = Math.round((p.xp || 6) * count * (1 + (quality - 1) * 0.15));
   train(s, 'alch', xp);
   a.log.unshift({ at:nowMonth(s), t:'成丹', text:'炼制「' + p.name + '」×' + count + '（' + QNAME[quality - 1] + '）' + (tribNote ? ' · ' + tribNote : '') });
   if(a.log.length > 30) a.log.length = 30;
   c.stats.brewed = num(c.stats.brewed, 0) + count;
-  const saved = (s.v10Economy && s.v10Economy.ledger) ? null : null;
-  return { ok:true, success:true, pillId:pillId, name:p.name, count:count, quality:quality,
+  const out = { id:pillId, name:p.name, count:count, quality:quality, qualityName:QNAME[quality - 1] };
+  notifyCrafted(s, 'brew', { id:pillId, name:p.name, count:count, quality:quality, qualityName:QNAME[quality - 1], seq:a.seq, at:nowMonth(s), xp:xp });
+  return { ok:true, success:true, code:'ok', attempted:1, succeeded:1, failed:0, produced:count, output:out,
+    pillId:pillId, name:p.name, count:count, quality:quality,
     qualityName:QNAME[quality - 1], chance:succ, tribulation:tribulation, tribNote:tribNote, xp:xp,
     msg:'成丹「' + p.name + '」×' + count + '（' + QNAME[quality - 1] + '）' };
 }
@@ -335,13 +401,26 @@ function brew(s, pillId, opts){
 function brewBatch(s, pillId, n){
   n = Math.max(1, Math.min(30, Math.round(num(n, 1))));
   const results = [];
-  let total = 0;
+  let total = 0, attempted = 0, succeeded = 0, failed = 0, stopped = '';
+  const qualities = {};
   for(let i = 0; i < n; i++){
     const r = brew(s, pillId, { quick:true, batch:1 });
     results.push(r);
-    if(r.ok) total += r.count; else break;
+    if(r.attempted) attempted++;
+    if(r.ok){
+      succeeded++; total += r.count;
+      qualities[r.quality] = (qualities[r.quality] || 0) + r.count;
+    } else if(r.code === 'failed'){
+      failed++;
+    } else {
+      stopped = r.code || 'missing';
+      break;
+    }
   }
-  return { ok:total > 0, count:total, results:results, msg:total > 0 ? '快捷炼制共得 ' + total + ' 枚' : '材料不足或火候不合' };
+  return { ok:total > 0, code:total > 0 ? 'ok' : (stopped || (failed ? 'failed' : 'missing')),
+    attempted:attempted, succeeded:succeeded, failed:failed, produced:total, count:total, qualities:qualities,
+    output:total > 0 ? { id:pillId, total:total, qualities:qualities } : null, results:results,
+    msg:total > 0 ? '快捷炼制共得 ' + total + ' 枚（成功 ' + succeeded + '/' + attempted + ' 炉）' : '材料不足或火候不合' };
 }
 
 function toggleAuto(s, pillId){
@@ -465,11 +544,17 @@ function fuse(s, idA, idB){
 /* 服用丹药：丹毒 / 抗药性 / 药性冲突 全部在此结算 */
 const CONFLICT = { qi:'cleanse', cleanse:'qi', break:'buff', buff:'break', mutant:'cleanse', soul:'beast', beast:'soul' };
 function take(s, pillId, n){
-  n = Math.max(1, Math.min(99, Math.round(num(n, 1))));
+  const rawN = Number(n);
+  if(!isFinite(rawN) || rawN <= 0 || Math.floor(rawN) !== rawN) return { ok:false, code:'bad_qty', msg:'服用数量须为正整数' };
+  n = Math.min(99, Math.round(rawN));
   const c = ensure(s), a = c.alch;
   const p = pillOf(s, pillId);
   if(!p) return { ok:false, msg:'没有这种丹药' };
   if(api().bag(s, pillId) < n) return { ok:false, msg:'丹药不足' };
+  const arrT = reconcileQ(a, api().bag(s, pillId), pillId);
+  let leftT = n;
+  for(let qi = 0; qi < 5 && leftT > 0; qi++){ const tk = Math.min(arrT[qi], leftT); arrT[qi] -= tk; leftT -= tk; }
+  if(arrT.reduce(function(x, y){ return x + y; }, 0) <= 0) delete a.qstock[pillId]; else a.qstock[pillId] = arrT;
   api().takeBag(s, pillId, n);
   const b = bonusMap(s);
   const tol = num(a.tol[pillId], 0);
@@ -575,23 +660,29 @@ function forgeItem(s, equipId, opts){
   opts = opts || {};
   const c = ensure(s), f = c.forge;
   const d = I.EQUIP_BY_ID[equipId];
-  if(!d) return { ok:false, msg:'没有这张图纸' };
+  if(!d) return { ok:false, success:false, code:'missing_blueprint', attempted:0, succeeded:0, failed:0, produced:0, output:null, msg:'没有这张图纸' };
   const tier = Math.max(1, d.grade);
   const need = 2 + Math.floor(d.grade / 3);
-  if(matTierStock(s, tier) < need) return { ok:false, msg:'缺 ' + tier + ' 阶炼材，需 ' + need + ' 份' };
+  if(matTierStock(s, tier) < need) return { ok:false, success:false, code:'missing_material', attempted:0, succeeded:0, failed:0, produced:0, output:null, msg:'缺 ' + tier + ' 阶炼材，需 ' + need + ' 份' };
   const stones = Math.round(forgePrice(d.grade) * 0.35);
-  if(api().money(s) < stones) return { ok:false, msg:'灵石不足（需 ' + stones + '）' };
+  if(api().money(s) < stones) return { ok:false, success:false, code:'missing_money', attempted:0, succeeded:0, failed:0, produced:0, output:null, msg:'灵石不足（需 ' + stones + '）' };
   const b = bonusMap(s);
-  const rate = clamp(0.74 + num(b.forgeRate, 0) + 0.012 * levelOf(s, 'forge') - 0.035 * Math.max(0, d.grade - 5), 0.05, 0.98);
+  const roomLv = estateFacLv(s, 'forgeRoom');
+  const rate = clamp(0.74 + num(b.forgeRate, 0) + 0.012 * levelOf(s, 'forge') - 0.035 * Math.max(0, d.grade - 5) + 0.02 * roomLv, 0.05, 0.98);
   takeMatTier(s, tier, need);
   api().addMoney(s, -stones);
   f.seq += 1;
   const seed = seedOf(s) + '|forge|' + f.seq;
   if(rnd(seed, 'ok') > rate){
     c.stats.failForge = num(c.stats.failForge, 0) + 1;
-    return { ok:false, success:false, msg:'炉火不济，「' + d.name + '」炼废了，炼材尽毁', chance:rate };
+    const failId = 'ff' + f.seq;
+    f.failures.unshift({ id:failId, equipId:equipId, name:d.name, tier:tier, mats:need, stones:stones, at:nowMonth(s), salvaged:false, seq:f.seq });
+    if(f.failures.length > 20) f.failures.length = 20;
+    return { ok:false, success:false, code:'failed', failure:'forge_failed', attempted:1, succeeded:0, failed:1, produced:0, output:null,
+      failureId:failId, consumed:{ tier:tier, mats:need, stones:stones }, remedy:'salvage',
+      msg:'炉火不济，「' + d.name + '」炼废了，炼材尽毁（可回收残料）', chance:rate };
   }
-  const q = clamp(0.9 + rnd(seed, 'q') * 0.26 + num(b.affixRoll, 0) * 0.2 + (d.kind === 'famous' ? 0.04 : 0), 0.8, 1.3);
+  const q = clamp(0.9 + rnd(seed, 'q') * 0.26 + num(b.affixRoll, 0) * 0.2 + (d.kind === 'famous' ? 0.04 : 0) + 0.015 * roomLv, 0.8, 1.3);
   const it = newItem(f, d, q, nowMonth(s));
   if(d.mech) it.mech = d.mech, it.mp = d.mp;
   const slots = 1 + Math.floor((d.grade - 1) / 3) + (opts.socket ? 1 : 0);
@@ -602,8 +693,30 @@ function forgeItem(s, equipId, opts){
   }
   train(s, 'forge', 8 + d.grade * 5);
   c.stats.forged = num(c.stats.forged, 0) + 1;
-  return { ok:true, success:true, item:it, uid:it.uid, name:d.name, quality:itemQualityName(q), power:itemPower(it),
+  const out = { uid:it.uid, base:d.id, name:d.name, quality:itemQualityName(q), q:it.q, power:itemPower(it) };
+  notifyCrafted(s, 'forge', { id:d.id, uid:it.uid, name:d.name, quality:itemQualityName(q), q:it.q, power:itemPower(it), seq:f.seq, at:nowMonth(s) });
+  return { ok:true, success:true, code:'ok', attempted:1, succeeded:1, failed:0, produced:1, output:out,
+    item:it, uid:it.uid, name:d.name, quality:itemQualityName(q), power:itemPower(it),
     msg:'开炉成器「' + d.name + '」（' + itemQualityName(q) + '），威力 ' + itemPower(it) };
+}
+function salvageForge(s, failureId){
+  const c = ensure(s), f = c.forge;
+  const rec = f.failures.filter(function(x){ return x.id === failureId; })[0];
+  if(!rec) return { ok:false, code:'missing', msg:'没有这条炼废记录' };
+  if(rec.salvaged) return { ok:false, code:'salvaged', msg:'这批残料已经回收过了' };
+  rec.salvaged = true;
+  const list = I.matsOfTier(Math.max(1, Math.min(9, rec.tier)));
+  const back = Math.max(1, Math.round(num(rec.mats, 0) * 0.4));
+  const got = [];
+  for(let i = 0; i < back && list.length; i++){
+    const m = list[Math.floor(rnd(seedOf(s) + '|salv|' + rec.id + '|' + i, 'm') * list.length) % list.length];
+    api().addBag(s, m.id, 1);
+    got.push(m.name);
+  }
+  const refund = Math.max(0, Math.round(num(rec.stones, 0) * 0.2));
+  if(refund > 0) api().addMoney(s, refund);
+  train(s, 'forge', 4);
+  return { ok:true, mats:back, names:got, stones:refund, msg:'回收残料 ×' + back + (refund ? '，退回灵石 ' + refund : '') };
 }
 
 /* 强化：+1 ~ +15，失败可能降级（可用护器符） */
@@ -993,7 +1106,7 @@ function resolveEncounter(s, idx){
 function tick(s, now){
   const c = ensure(s);
   now = Math.max(1, Math.round(num(now, nowMonth(s))));
-  if(c.lastTick === now) return 0;
+  if(c.lastTick >= now) return 0;
   const a = c.alch;
   let changed = 0;
   const before = (a.buffs || []).length;
@@ -1189,9 +1302,9 @@ window.V10Craft = {
   learnProf, train, chooseTalent, skillsOf, bonusMap, bonusOf, activeCombos, levelOf, orders, acceptOrder, finishOrder,
   /* 炼丹 */
   brew, brewBatch, toggleAuto, learnRecipe, addFrag, repairFrag, setFurnace, setFlame, addFurnace, addFlame,
-  createRecipe, fuse, take, costOf, subOptions, pillOf,
+  createRecipe, fuse, take, costOf, subOptions, pillOf, qualityStock, consumePill,
   /* 炼器 */
-  forgeItem, enhance, refineItem, socketGem, addGem, enchantItem, rerollItem, recastItem, smeltItem, ascendItem, awakenSpirit,
+  forgeItem, salvageForge, enhance, refineItem, socketGem, addGem, enchantItem, rerollItem, recastItem, smeltItem, ascendItem, awakenSpirit,
   equipItem, unequip, compareItem, autoEquip, toggleLock, toggleFav, decompose, savePlan, loadPlan, delPlan,
   itemStats, itemPower, itemQualityName, combatStats, activeSets, procOf,
   /* 战斗联动 */

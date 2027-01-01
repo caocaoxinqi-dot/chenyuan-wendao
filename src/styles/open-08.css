@@ -1,0 +1,155 @@
+/* 尘缘问道 V10.0 · 08 诸天经济、生产与凡人生计
+   独立样式，不修改公共 manifest；由整合方在 src/styles/manifest.json 登记后随构建注入。
+   所有选择器以 .o08- / #open08Panel 为前缀，避免影响旧面板。 */
+#open08Panel.o08-panel,
+.o08-panel {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--ink, #e8e2d4);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.o08-panel *,
+.o08-panel *::before,
+.o08-panel *::after { box-sizing: border-box; }
+
+.o08-card {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(214, 178, 106, 0.26);
+  border-radius: 12px;
+  background: rgba(24, 22, 30, 0.62);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.o08-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.o08-card-head b {
+  font-size: 14px;
+  color: var(--gold, #f0cf8a);
+  min-width: 0;
+}
+.o08-card-head > span {
+  font-size: 12px;
+  opacity: 0.85;
+  min-width: 0;
+}
+
+.o08-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.o08-tab,
+.o08-chip {
+  max-width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: normal;
+  text-align: center;
+}
+.o08-tab.on { outline: 1px solid var(--gold, #f0cf8a); }
+
+.o08-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  min-width: 0;
+  width: 100%;
+  padding: 6px 0;
+  border-bottom: 1px dashed rgba(214, 178, 106, 0.16);
+}
+.o08-row:last-child { border-bottom: 0; }
+.o08-row > b {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.o08-row > span {
+  min-width: 0;
+  flex: 1 1 160px;
+  font-size: 12px;
+  opacity: 0.92;
+  text-align: right;
+}
+
+.o08-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  width: 100%;
+}
+.o08-actions .v8-btn,
+.o08-actions .v8-inline-btn,
+.o08-actions .v8-chip,
+.o08-btn {
+  min-height: 40px;
+  max-width: 100%;
+  white-space: normal;
+  line-height: 1.25;
+  padding: 7px 11px;
+  font-size: 12px;
+}
+.o08-row .v8-inline-btn {
+  min-height: 34px;
+  white-space: normal;
+  margin: 2px 2px 0 0;
+}
+
+.o08-note {
+  font-size: 12px;
+  opacity: 0.82;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.o08-warn { color: #ffb37a; font-style: normal; }
+.o08-paused { opacity: 0.72; }
+.o08-badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(214, 178, 106, 0.35);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .o08-panel { font-size: 13px; gap: 8px; }
+  .o08-card { padding: 9px 10px; border-radius: 10px; }
+  .o08-row { align-items: flex-start; }
+  .o08-row > span { flex: 1 1 100%; text-align: left; }
+  .o08-tab, .o08-chip { min-height: 40px; padding: 7px 9px; font-size: 12px; }
+  .o08-actions .v8-btn,
+  .o08-actions .v8-inline-btn,
+  .o08-actions .v8-chip,
+  .o08-btn { min-height: 44px; }
+  .o08-tabs { gap: 5px; }
+}
+
+@media (prefers-color-scheme: light) {
+  .o08-card { background: rgba(250, 246, 236, 0.92); border-color: rgba(120, 86, 30, 0.25); color: #2c2418; }
+  .o08-card-head b { color: #6d4a12; }
+}

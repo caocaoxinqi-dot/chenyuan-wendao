@@ -657,19 +657,19 @@ I.FACILITIES.forEach(function(f){ I.FACILITY_BY_ID[f.id] = f; });
 
 /* ══════════════ 十二、十三世界与 138 种商品 ══════════════ */
 I.WORLDS = [
-  { id:'qingming',  name:'青冥剑界',     cat:'兵器', produce:['weapon','ore'],       consume:['pills','food'] },
-  { id:'yaogu',     name:'万妖古界',     cat:'灵兽', produce:['beast','herb'],       consume:['weapon','talis'] },
-  { id:'xingxu',    name:'星墟残界',     cat:'矿石', produce:['ore','puppet'],       consume:['pills','wine'] },
-  { id:'huangquan', name:'幽冥黄泉界',   cat:'阴物', produce:['herb','talisman'],    consume:['pills','food'] },
-  { id:'taichu',    name:'太初帝界',     cat:'古籍', produce:['book','talisman'],    consume:['weapon','wine'] },
-  { id:'wugou',     name:'无垢佛界',     cat:'灵食', produce:['food','book'],        consume:['pills','beast'] },
-  { id:'jiashi',    name:'机甲残界',     cat:'傀儡', produce:['puppet','cloth'],     consume:['ore','wine'] },
-  { id:'mofa',      name:'浮空魔法学院', cat:'符箓', produce:['talisman','book'],    consume:['cloth','ore'] },
-  { id:'honghuang', name:'洪荒凶界',     cat:'灵材', produce:['herb','beast'],       consume:['weapon','pills'] },
-  { id:'wudao',     name:'武道天阶',     cat:'灵食', produce:['food','wine'],        consume:['weapon','pills'] },
-  { id:'shikong',   name:'时之裂隙',     cat:'奇珍', produce:['rare','book'],        consume:['puppet','talisman'] },
-  { id:'haiyang',   name:'深海古殿',     cat:'奇珍', produce:['rare','beast'],       consume:['cloth','food'] },
-  { id:'xuwang',    name:'虚妄之镜',     cat:'奇珍', produce:['rare','talisman'],    consume:['wine','book'] }
+  { id:'qingming',  name:'青冥剑界',     cat:'兵器', produce:['weapon','ore'],       consume:['pills','food'],       pop:30 },
+  { id:'yaogu',     name:'万妖古界',     cat:'灵兽', produce:['beast','herb'],       consume:['weapon','talisman'],  pop:14 },
+  { id:'xingxu',    name:'星墟残界',     cat:'矿石', produce:['ore','puppet'],       consume:['pills','wine'],       pop:11 },
+  { id:'huangquan', name:'幽冥黄泉界',   cat:'阴物', produce:['herb','talisman'],    consume:['pills','food'],       pop:17 },
+  { id:'taichu',    name:'太初帝界',     cat:'古籍', produce:['book','talisman'],    consume:['weapon','wine'],      pop:34 },
+  { id:'wugou',     name:'无垢佛界',     cat:'灵食', produce:['food','book'],        consume:['pills','beast'],      pop:23 },
+  { id:'jiashi',    name:'机甲残界',     cat:'傀儡', produce:['puppet','cloth'],     consume:['ore','wine'],         pop:18 },
+  { id:'mofa',      name:'浮空魔法学院', cat:'符箓', produce:['talisman','book'],    consume:['cloth','ore'],        pop:26 },
+  { id:'honghuang', name:'洪荒凶界',     cat:'灵材', produce:['herb','beast'],       consume:['weapon','pills'],     pop:9 },
+  { id:'wudao',     name:'武道天阶',     cat:'灵食', produce:['food','wine'],        consume:['weapon','pills'],     pop:21 },
+  { id:'shikong',   name:'时之裂隙',     cat:'奇珍', produce:['rare','book'],        consume:['puppet','talisman'],  pop:8 },
+  { id:'haiyang',   name:'深海古殿',     cat:'奇珍', produce:['rare','beast'],       consume:['cloth','food'],       pop:13 },
+  { id:'xuwang',    name:'虚妄之镜',     cat:'奇珍', produce:['rare','talisman'],    consume:['wine','book'],        pop:10 }
 ];
 I.WORLD_BY_ID = {};
 I.WORLDS.forEach(function(w){ I.WORLD_BY_ID[w.id] = w; });
@@ -754,6 +754,78 @@ I.EQUIPS.forEach(function(e, i){
   if(fit.length) I.EQUIP_SET[e.id] = fit[i % fit.length].id;
 });
 I.setOfEquip = function(id){ return I.SET_BY_ID[I.EQUIP_SET[id]] || null; };
+
+/* ══════════════ 十四、凡人生计 / 产业 / 跨系统产业链 ══════════════ */
+I.QUALITY_NAMES = ['下品','中品','上品','极品','仙品'];
+I.QUALITY_MUL = [0.75, 1, 1.3, 1.7, 2.2];
+
+/* 零资产也能做的短工：一次耗时一月，报酬随界域人口与难度浮动，当月只结算一次 */
+I.JOBS = [
+  { id:'stall', name:'摆摊', months:1, pay:[10,22], prof:'trade', xp:8, risk:0, item:null,
+    desc:'在坊市支个小摊，卖些零碎杂货，赚一份辛苦钱。' },
+  { id:'farm', name:'务农', months:1, pay:[9,18], prof:'herb', xp:10, risk:0, item:{ id:'m01', qty:1 },
+    desc:'替田庄帮工，管一顿饭，还能识些灵草。' },
+  { id:'handicraft', name:'手艺活', months:1, pay:[14,28], prof:'forge', xp:10, risk:0, item:{ id:'m05', qty:1 },
+    desc:'替铁匠铺打下手，边做边学，顺走一块粗料。' },
+  { id:'escort', name:'押运', months:1, pay:[22,44], prof:'trade', xp:12, risk:0.12, item:null,
+    desc:'跟一趟短途押运，遇劫会折损部分工钱。' }
+];
+
+/* 玩家可选择的长期生计（可暂停、清算退出、重新起步） */
+I.VENTURES = [
+  { id:'workshop', name:'工坊', cost:1200, upkeep:40, maxLv:3,
+    desc:'开一间小工坊，承接定制法器与药铺供药，可开自动制作。' },
+  { id:'transport', name:'运输队', cost:1800, hireCost:2200, upkeep:50, maxLv:3,
+    desc:'养灵兽或雇车马，承接跨界押运，按运力接单。' },
+  { id:'tradehouse', name:'跨界商号', cost:4000, upkeep:80, maxLv:3,
+    desc:'开商号做跨界买卖，商号越大运费议价与订单门路越多。' },
+  { id:'selfsufficient', name:'长期自给', cost:0, upkeep:0, maxLv:1,
+    desc:'守住一亩灵田与兽栏，自种自用，灾荒时也能撑住。' }
+];
+
+/* 至少三条跨系统产业链：原料来源 → 品质/工时 → 失败补救 → 成品用途与需求方 */
+I.CHAINS = [
+  { id:'herb_pill', name:'灵田—药铺供药',
+    desc:'洞府灵田种药，采收得灵材，开炉炼丹，再供给药铺、灾民或自服。',
+    source:{ facility:'field', plants:['pl01','pl02','pl03','pl11','pl12'], mats:['m01','m02','m03','m04','m05'] },
+    craft:{ kind:'brew', pill:'p01', batchMax:9, fire:1, furnace:1 },
+    quality:{ stage:'pill', names:I.QUALITY_NAMES, bonus:'丹炉/异火/药园/炼丹房' },
+    failure:{ code:'failed', remedy:'retry', note:'炸炉耗料，可补料重炼；残渣可低价卖给回收铺' },
+    uses:['自服','药铺供药','寄售拍卖','救灾施药','履约交付'],
+    demand:{ cat:'pills', worlds:['qingming','huangquan','wugou','wudao','honghuang'] } },
+  { id:'ore_forge', name:'矿洞—定制法器',
+    desc:'矿洞与界市收矿，炼成炼材，开炉打造法器，交付定制订单或自用。',
+    source:{ facility:'mine', mats:['m05','m09','m14','m19','m24','m29'], oreGoods:['g069','g070','g071','g072','g073','g074'] },
+    craft:{ kind:'forge', equips:['e011','e022','e033','e044','e101','e112'], tierMax:4 },
+    quality:{ stage:'equip', names:['普通','精良','上乘','天工'], bonus:'炼器房/炼器等级/词条' },
+    failure:{ code:'failed', remedy:'salvage', note:'炼废可回收四成炼材，再补料重铸' },
+    uses:['穿戴自用','定制交付','寄售拍卖','赠礼'],
+    demand:{ cat:'weapon', worlds:['qingming','taichu','wudao','honghuang','yaogu'] } },
+  { id:'beast_caravan', name:'灵兽—跨界运力',
+    desc:'兽栏培育灵兽，收其产出，或让灵兽驮货降低跨界运费与风险。',
+    source:{ facility:'pen', beasts:['b01','b02','b03','b04','b05'], produce:['m05','m10','m15','m20','m25'] },
+    craft:{ kind:'breed', months:2 },
+    quality:{ stage:'beast', names:I.QUALITY_NAMES, bonus:'兽栏等级/血脉觉醒/御兽等级' },
+    failure:{ code:'breed_failed', remedy:'retry', note:'繁育失败可补料再育，或先喂养提升等级' },
+    uses:['自用运力','跨界押运','卖兽/卖产出','商号合伙'],
+    demand:{ cat:'beast', worlds:['qingming','xingxu','taichu','wudao','mofa','shikong'] } }
+];
+
+/* 界市矿石商品 → 可入炉的炼材（按阶对应，真实转换而非复制） */
+I.ORE_GOOD_TO_MAT = {
+  g069:'m05', g070:'m09', g071:'m14', g072:'m19',
+  g073:'m04', g074:'m24', g075:'m15', g076:'m34', g077:'m25', g078:'m29'
+};
+I.matForOreGood = function(gid){
+  const g = I.GOOD_BY_ID[gid];
+  if(!g || g.cat !== 'ore') return null;
+  const mapped = I.ORE_GOOD_TO_MAT[gid];
+  if(mapped && I.MAT_BY_ID[mapped]) return I.MAT_BY_ID[mapped];
+  const tier = Math.max(1, Math.min(9, g.tier));
+  const list = I.matsOfTier(tier);
+  return list.length ? list[0] : null;
+};
+I.goodsOfCat = function(cat){ return GOODS.filter(function(g){ return g.cat === cat; }); };
 
 window.V10Items = I;
 window.V10 = window.V10 || {};

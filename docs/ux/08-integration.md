@@ -8,9 +8,9 @@
 - 原总工作区：`E:\chenyuan-wendao-v3.2-pwa`
 - 独立整合目录：`E:\chenyuan-wendao-v3.2-pwa\.worktrees\ux-08-integration`
 - 整合分支：`ux/08-integration`
-- 最终 HEAD：`71ccb273d2712c53c5d9f69d67a494932a82aca0`；本次没有创建提交，因此没有新增提交 SHA。
+- UX 功能发布提交为 `8ce46fe333074efa2e754a14f605950fa6ae564d`，已快进合并到 `main` 并推送到 `origin/main`。本文件所在的发布记录回填提交在其后创建。
 - 已在独立整合工作树核对 `git rev-parse HEAD`、`git status` 与 `version.js`；没有使用 V9 的 `1d04e52` 做替代实现。
-- 保留原总工作区、01–04 的 `.worktrees` 以及 05–07 的 `.capy` 原工作区；没有合并到 main，没有推送、没有上线，也没有运行发布脚本。
+- 保留原总工作区、01–04 的 `.worktrees` 以及 05–07 的 `.capy` 原工作区；已按用户「发布并上传」授权执行：功能提交 `8ce46fe333074efa2e754a14f605950fa6ae564d` 已合并 `main`、推送 GitHub，并用 `node tools/publish.mjs` 更新原 Surge 地址 `https://chenyuan-wendao-888.surge.sh`。
 - `index.html` 只由 `node tools/build.mjs` 生成，未手改，未改 `version.js`、`sw.js` 或发布版本。
 
 ## 2. 七份交接的来源与应用
@@ -141,4 +141,4 @@
 - 全文件库存：`E:\chenyuan-wendao-v3.2-pwa\.worktrees\ux-08-integration\reports\ux\08-integration\delivery-files.md`
 - 可移交压缩包：`E:\chenyuan-wendao-v3.2-pwa\.worktrees\ux-08-integration\reports\ux-08-integration-delivery.zip`
 
-压缩包只归档最终 `reports/ux/` 下的截图、日志、报告、全部七份工作副本补丁与原件证据包，不依赖 Git 跟踪，因此不会因 `.gitignore` 漏掉。七份交接全部已合入；没有缺少的补丁、源码、测试或证据。本次仍无提交、无推送、无上线。
+压缩包只归档最终 `reports/ux/` 下的截图、日志、报告、全部七份工作副本补丁与原件证据包，不依赖 Git 跟踪，因此不会因 `.gitignore` 漏掉。七份交接全部已合入；没有缺少的补丁、源码、测试或证据。发布后已联网核对线上 `index.html`、`200.html`、`version.js`、`sw.js` 与本地发布文件逐字节 SHA256 一致；线上 `index.html` 哈希为 `0840A495C5AE5D510318A454794B2D391921F2F3962A10E5D61696ACE8C0458D`，并含 `cyux-action-title`、`v4-result-summary`、`ux-time-intro`、`cyux-dir`、`cyux-ach` 五个最终 UX 选择器。

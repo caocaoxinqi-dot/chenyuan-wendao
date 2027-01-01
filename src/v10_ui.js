@@ -896,14 +896,13 @@ function buildHomeLayout(holder, s, isResult){
   if(scene){
     if(isResult){
       scene.classList.add('v10-result-scene');
-      let change = scene.querySelector('.v6-change-box');
-      const actions = scene.querySelector('.v6-result-actions, .v4-result-actions');
-      if(!change){
-        change = makeEl('section', 'v6-change-box v10-result-nochange');
+      // 01 结算页自带「结算摘要 → 余波 → 正文 → 账本 → 操作」的唯一顺序。
+      // 这里只在旧式结果页缺少摘要时补一张兜底卡，绝不再造第二张变化卡，也不把继续按钮挪到正文之前。
+      if(!scene.querySelector('.cy01-summary') && !scene.querySelector('.v6-change-box')){
+        const change = makeEl('section', 'v6-change-box v10-result-nochange');
         change.innerHTML = '<div class="v6-change-label">本折变化</div><div class="v6-change-list"><span>此折无数值变化，但命途已向前</span></div>';
+        scene.insertBefore(change, scene.firstChild);
       }
-      scene.insertBefore(change, scene.firstChild);
-      if(actions) scene.insertBefore(actions, change.nextSibling);
     }
     primary.appendChild(scene);
   }

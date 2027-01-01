@@ -906,7 +906,7 @@ function objectiveCandidates(s){
     if(!chainAccepted(row)){
       const terms = chainTerms(row, 'expired');
       add({ id:'chain:' + row.id, kind:'chain', ref:row.id, title:row.title, now:'世界递来一条尚未应下的线：' + ((row.current && row.current.goal) || '等你决定是否接下'), months:Math.max(1, row.dueAt - now),
-        reward:row.rewardHint, cost:'未接受不扣；接受后逾期/放弃：灵石 -' + terms.stones + ' · 心魔 +' + terms.heart + ' · 声望 ' + terms.rep,
+        reward:row.rewardHint, cost:'未接受不扣；接受后逾期或放弃：灵石 -' + terms.stones + ' · 心魔 +' + terms.heart + ' · 声望 ' + terms.rep,
         system:'chains', priority:96, accepted:false, actions:['accept','decline'] });
       return;
     }

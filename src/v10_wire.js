@@ -97,6 +97,10 @@ function tickAll(s, month){
   catch(err){ C.pushError(s, err, 'v9-tick'); }
   C.discover(MODULE_ORDER);
   changed += C.tickModules(s, target);
+  try {
+    const p6 = window.CYOpen && window.CYOpen.people;
+    if(p6 && typeof p6.tick === 'function') changed += Number(p6.tick(s, target)) || 0;
+  } catch(err){ C.pushError(s, err, 'open06-tick'); }
   if(changed >= 0){
     c.ticks.lastMonth = target;
     c.ticks.count++;
@@ -187,6 +191,31 @@ function entryList(s){
       });
     } catch(_){ /* DOM fallback unavailable in non-browser contexts */ }
   }
+  try {
+    const cy = window.CYOpen;
+    if(cy && typeof cy === 'object'){
+      const defs = [
+        ['worlds', 'open:worlds', '山河行旅', '诸天', '山河行旅 · 看所在、路线与途中见闻'],
+        ['people', 'open:people', '人物往来', '人间', '人物往来 · 看故人、关系与生死'],
+        ['factions', 'open:factions', '诸天势力', '天下', '诸天势力 · 看争端、疆域与和谈'],
+        ['economy', 'open:economy', '凡人生计', '百艺', '凡人生计 · 看行情、产业与订单'],
+        ['paths', 'open:paths', '道途', '修行', '道途 · 看流派见闻、实战与突破']
+      ];
+      defs.forEach(d => {
+        const m = cy[d[0]];
+        if(!m || typeof m.openPanel !== 'function') return;
+        if(typeof m.visible === 'function'){
+          let vis = false;
+          try { vis = !!m.visible(s); } catch(_){ vis = false; }
+          if(!vis) return;
+        }
+        const id = d[1];
+        if(seen.has(id)) return;
+        seen.add(id);
+        out.push({ id, api:'CYOpen.' + d[0], key:d[0], label:d[2], group:d[3], desc:d[4], source:'open' });
+      });
+    }
+  } catch(err){ C.pushError(s, err, 'entries:open'); }
   return out;
 }
 function openEntry(s, id){
@@ -200,6 +229,12 @@ function openEntry(s, id){
   if(row.source === 'v10') return C.open(row.api, s);
   if(row.source === 'v9') return !!(window.V9UI && V9UI.openEntry(row.key));
   if(row.source === 'v8') return !!(window.V8UI && V8UI.openEntry(row.key));
+  if(row.source === 'open'){
+    try {
+      const m = window.CYOpen && window.CYOpen[row.key];
+      return !!(m && typeof m.openPanel === 'function' && m.openPanel(s));
+    } catch(_){ return false; }
+  }
   return false;
 }
 

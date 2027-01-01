@@ -2118,14 +2118,6 @@ function boot(){
     if(!body || body.querySelector('[data-o6root]') || !ui || typeof ui.embedHtml !== 'function') return;
     body.insertAdjacentHTML('beforeend', ui.embedHtml(stateNow()));
   };
-  if(window.V55Clock && typeof V55Clock.registerStage === 'function'){
-    try {
-      V55Clock.registerStage('age', function(ctx){
-        const s = ctx && ctx.s;
-        if(s && s.created && !s.mortalDead) tick(s, s.worldMonths);
-      }, 'v10-open-06-people');
-    } catch(_){}
-  }
   if(window.V10People && typeof window.V10People.panelHtml === 'function' && !window.V10People.__open06Bridge){
     const original = window.V10People.panelHtml;
     window.V10People.panelHtml = function(s){

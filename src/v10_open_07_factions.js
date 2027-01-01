@@ -3611,14 +3611,6 @@ function boot(){
       });
     } catch(_){}
   }
-  if(root.V55Clock && typeof root.V55Clock.registerStage === 'function'){
-    try {
-      root.V55Clock.registerStage('age', function(ctx){
-        const st = ctx && ctx.s;
-        if(st && st.created && !st.mortalDead && st.v10Factions) tick(st, st.worldMonths);
-      }, 'open-07-factions-tick');
-    } catch(_){}
-  }
   wrapLifecycle();
 }
 

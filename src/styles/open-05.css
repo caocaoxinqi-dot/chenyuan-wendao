@@ -1,0 +1,45 @@
+/* 05 号智能体 · 十三界自由旅行与世界演变 · 独立选择器（由 10 号接入 manifest） */
+.cyo5-panel{font-size:13px;line-height:1.55;color:inherit;max-width:100%;box-sizing:border-box;overflow-x:hidden;font-family:inherit}
+.cyo5-panel *{box-sizing:border-box}
+.cyo5-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:6px}
+.cyo5-title{font-weight:700;font-size:16px;letter-spacing:.02em}
+.cyo5-sub{font-size:11px;opacity:.7;margin-top:2px}
+.cyo5-stats{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}
+.cyo5-chip{font-size:11px;padding:2px 8px;border-radius:9px;background:rgba(127,127,127,.14);white-space:nowrap;max-width:100%}
+.cyo5-tabs{display:flex;gap:6px;margin:8px 0 10px;flex-wrap:wrap}
+.cyo5-tab{flex:1 1 0;min-height:40px;padding:6px 4px;border:1px solid rgba(127,127,127,.3);border-radius:8px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.cyo5-tab.is-on{background:rgba(127,127,127,.22);font-weight:700}
+.cyo5-tab:focus-visible,.cyo5-btn:focus-visible,.cyo5-node:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.cyo5-card{border:1px solid rgba(127,127,127,.24);border-radius:10px;padding:8px 10px;margin:8px 0;background:rgba(127,127,127,.05);min-width:0}
+.cyo5-card h4{margin:0 0 4px;font-size:13px;line-height:1.4}
+.cyo5-muted{opacity:.72;font-size:11px;line-height:1.45}
+.cyo5-notice{font-size:11.5px;padding:6px 8px;border-left:3px solid currentColor;background:rgba(127,127,127,.1);margin:6px 0;border-radius:0 6px 6px 0;line-height:1.45}
+.cyo5-list{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.cyo5-btn{display:block;width:100%;text-align:left;min-height:44px;padding:8px 10px;border:1px solid rgba(127,127,127,.3);border-radius:9px;background:transparent;color:inherit;font:inherit;cursor:pointer;word-break:break-word;line-height:1.4}
+.cyo5-btn.is-locked{opacity:.62}
+.cyo5-btn.is-on{background:rgba(127,127,127,.22);font-weight:700}
+.cyo5-btn small{display:block;font-size:11px;opacity:.78;margin-top:2px;line-height:1.4}
+.cyo5-close{width:auto;min-height:36px;padding:4px 12px;flex:0 0 auto}
+.cyo5-map{position:relative;width:100%;height:280px;border:1px solid rgba(127,127,127,.22);border-radius:10px;overflow:hidden;margin-top:6px}
+.cyo5-map svg{position:absolute;left:0;top:0;width:100%;height:100%}
+.cyo5-node{position:absolute;transform:translate(-50%,-50%);min-width:48px;min-height:44px;max-width:86px;padding:2px 4px;border-radius:8px;border:1px solid rgba(127,127,127,.45);background:rgba(20,20,20,.32);color:inherit;font-size:10px;line-height:1.15;cursor:pointer;word-break:break-word}
+.cyo5-node.is-on{outline:2px solid currentColor;outline-offset:1px;font-weight:700}
+.cyo5-node.is-fog{opacity:.55;border-style:dashed}
+.cyo5-node.is-adj{border-color:currentColor}
+.cyo5-bar{height:6px;border-radius:3px;background:rgba(127,127,127,.22);overflow:hidden;margin:4px 0}
+.cyo5-bar>i{display:block;height:100%;background:currentColor;opacity:.65}
+.cyo5-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.cyo5-toast{position:sticky;bottom:0;margin:8px 0;padding:7px 9px;border-radius:8px;background:rgba(127,127,127,.24);font-size:12px;z-index:2;line-height:1.45}
+.cyo5-legs{margin:4px 0 0;padding-left:18px;font-size:12px;line-height:1.5}
+.cyo5-legs li{margin:2px 0;word-break:break-word}
+.cyo5-worldgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:6px}
+.cyo5-worldgrid .cyo5-btn{min-height:44px;font-size:12px}
+.cyo5-worldgrid .cyo5-btn.is-known{border-color:currentColor}
+@media (max-width:430px){
+  .cyo5-map{height:264px}
+  .cyo5-panel{font-size:12.5px}
+  .cyo5-worldgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (prefers-reduced-motion:reduce){
+  .cyo5-panel *{scroll-behavior:auto;transition:none;animation:none}
+}

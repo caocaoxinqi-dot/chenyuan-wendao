@@ -67,7 +67,7 @@ group('0 静态门禁与文件契约');
   const extra = v10Files.filter(f => !reserved.has(f) && !dataMods.includes(f)).sort();
   ok(extra.includes('v10_ux_time.js') && v10Files.includes('v10_wire.js') && v10Files.includes('v10_ui.js'), 'build.mjs 自动收录 v10_ux_time.js 到额外模块（位于 wire/ui 之前）', extra);
   const version = fs.readFileSync(path.join(root, 'version.js'), 'utf8');
-  ok(version.includes("'10.0.0'"), '版本保持 V10.0.0，不改发布版本', version.trim());
+  ok(version.includes("'10.1.0'"), '版本升级到 V10.1.0 发布版', version.trim());
 }
 
 /* ==================== 1. 独立单元测试：cost ==================== */
@@ -269,7 +269,7 @@ try {
     modes:Object.fromEntries(Object.entries(V34Systems.CULT_MODES).map(([k, v]) => [k, v.months])),
     woundsExposed:typeof V34Systems.woundSummary === 'function'
   }));
-  ok(boot.version === '10.0.0' && boot.build === 'chenyuan-v100-10.0.0', '页面版本保持 V10.0.0', boot);
+  ok(boot.version === '10.1.0' && boot.build === 'chenyuan-v101-10.1.0', '页面版本为 V10.1.0', boot);
   ok(boot.cyux && boot.methods, '临时构建页面装载 CYUX.time.cost/batch/result', boot);
   ok(boot.styleHasCss, '08 登记后的 ux-time.css 进入构建样式', boot.styleHasCss);
   ok(boot.modes.gentle === 0.5 && boot.modes.surge === 1 && boot.modes.insight === 1.5 && boot.woundsExposed, '真实配置：温养 0.5 / 冲脉 1 / 坐忘 1.5 月，woundSummary 可用', boot.modes);

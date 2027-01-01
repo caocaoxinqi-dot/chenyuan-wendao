@@ -54,7 +54,7 @@ try {
     const baseBytes = fs.statSync(path.join(root, 'legacy/v5.2-baseline/index.html')).size;
     const red = (baseBytes - bytes) / baseBytes;
     const budget = Math.round(2.5 * 1024 * 1024);
-  assert(verJs.includes("10.0.0") && swJs.includes("chenyuan-v100-10.0.0"), 'version.js 与 sw.js 缓存键同步升级到 10.0.0 / chenyuan-v100-10.0.0');
+  assert(verJs.includes("10.1.0") && swJs.includes("chenyuan-v101-10.1.0"), 'version.js 与 sw.js 缓存键同步升级到 10.1.0 / chenyuan-v101-10.1.0');
     assert(!html.includes('命途起点 · 序章') && !html.includes('初入红尘 · 命途指引'), 'index.html 不含「命途起点 · 序章」与「初入红尘 · 命途指引」文案');
     assert(bytes <= budget, `V10 全量内容预算 ${bytes} B ≤ 2.5 MiB（较 5.2 基线 ${baseBytes} B 变化 ${(red * 100).toFixed(2)}%）`);
   }

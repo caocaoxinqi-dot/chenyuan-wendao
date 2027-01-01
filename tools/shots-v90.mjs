@@ -239,8 +239,8 @@ try {
   };
   fs.writeFileSync(path.join(shots, 'v90-report.json'), JSON.stringify(report, null, 2) + '\n', 'utf8');
   if (
-    report.version !== '10.0.0' ||
-    report.build !== 'chenyuan-v100-10.0.0' ||
+    report.version !== '10.1.0' ||
+    report.build !== 'chenyuan-v101-10.1.0' ||
     report.overflowX ||
     report.pageerrors.length ||
     report.fixedSagaVisible ||

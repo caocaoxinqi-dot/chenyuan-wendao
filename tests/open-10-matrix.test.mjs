@@ -294,7 +294,7 @@ try {
       const legacyGone = !cacheKeys.some(k => k.indexOf('legacy') >= 0);
       const curCache = cacheKeys.find(k => k.indexOf('chenyuan-') === 0) || '';
       rep.assert(!!swReady.active && !!swReady.controller, 'Service Worker 安装并接管页面', swReady);
-      rep.assert(legacyGone && curCache.indexOf('chenyuan-v100-10.0.0') === 0, '旧缓存 chenyuan-v99-9.9.9-legacy 在激活时被清理，现役缓存名未改', cacheKeys);
+      rep.assert(legacyGone && curCache.indexOf('chenyuan-v101-10.1.0') === 0, '旧缓存 chenyuan-v99-9.9.9-legacy 在激活时被清理，现役缓存名已升级为 10.1.0', cacheKeys);
 
       await page.tap('#startGame').catch(() => page.click('#startGame'));
       await page.waitForFunction(() => window.state && window.state.created, null, { timeout: 15000 });

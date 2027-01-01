@@ -53,7 +53,7 @@ async function closeGame(game){
   try { game.srv.server.close(); } catch(_){}
 }
 
-check(source('version.js').includes('10.0.0') && source('version.js').includes('chenyuan-v100-10.0.0'), '共同基线版本保持 10.0.0');
+check(source('version.js').includes('10.1.0') && source('version.js').includes('chenyuan-v101-10.1.0'), '发布版本升级到 10.1.0 / chenyuan-v101-10.1.0');
 const uiSource = source('src/v10_ui.js');
 const cssSource = source('src/styles/style-8-v10.css');
 check((uiSource.match(/\bsetInterval\s*\(/g) || []).length === 1, '未新增全局 setInterval 定时器');
@@ -694,7 +694,7 @@ check(pageErrors.length === 0, '全部页面测试无 pageerror', pageErrors);
 const log = {
   suite:'UX01Home',
   root,
-  versions:{ app:source('version.js').includes('10.0.0') ? '10.0.0' : 'unknown' },
+  versions:{ app:source('version.js').includes('10.1.0') ? '10.1.0' : 'unknown' },
   checks,
   externalRequests,
   pageErrors

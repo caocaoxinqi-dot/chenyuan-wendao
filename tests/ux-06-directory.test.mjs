@@ -18,7 +18,7 @@ console.log('\n[1] 静态门禁：职责文件、模块形态与入口发现改�
   const v8 = fs.readFileSync(path.join(root, 'src/v8_ui.js'), 'utf8');
   const wire = fs.readFileSync(path.join(root, 'src/v10_wire.js'), 'utf8');
   const version = fs.readFileSync(path.join(root, 'version.js'), 'utf8');
-  assert(version.includes("'10.0.0'") && version.includes('chenyuan-v100-10.0.0'), '版本保持 10.0.0 / chenyuan-v100-10.0.0，未改发布版本');
+  assert(version.includes("'10.1.0'") && version.includes('chenyuan-v101-10.1.0'), '发布版本为 10.1.0 / chenyuan-v101-10.1.0');
   assert(/^(?:\/\*[\s\S]*?\*\/\s*)?\(function\(\)\{[\s\S]*\}\)\(\);\s*$/.test(mod.trim()), '新模块使用 IIFE 包裹');
   assert(/window\.CYUX\s*=\s*window\.CYUX\s*\|\|\s*\{\}/.test(mod) && /Object\.assign\(window\.CYUX\.directory/.test(mod), '按 CYUX 命名空间扩展自己的属性，不覆盖别人的模块');
   assert(!/document\.|addEventListener|setTimeout|setInterval|MutationObserver|Math\.random|Date\.now|\bNaN\b|\bInfinity\b|\bforce\b/.test(mod), '模块无 DOM 监听、全局定时器、随机/时钟、NaN/Infinity 或 force');

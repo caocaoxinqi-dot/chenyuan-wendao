@@ -292,7 +292,7 @@ try {
     shots:rows
   };
   fs.writeFileSync(path.join(shots, 'v100-report.json'), JSON.stringify(report, null, 2) + '\n', 'utf8');
-  if (meta.version !== '10.0.0' || meta.build !== 'chenyuan-v100-10.0.0') throw new Error('版本标识不匹配');
+  if (meta.version !== '10.1.0' || meta.build !== 'chenyuan-v101-10.1.0') throw new Error('版本标识不匹配');
   if (pageerrors.length) throw new Error('页面异常：' + pageerrors.join('; '));
   if (report.overflowX) throw new Error('截图流程出现横向溢出');
   if (missingTexts.length) throw new Error('截图缺少关键文案：' + JSON.stringify(missingTexts.slice(0, 8)));

@@ -35,8 +35,8 @@ console.log('\n[0] 静态门禁：交付文件、版本、PWA、源码纪律');
   const versionJs = fs.readFileSync(path.join(root, 'version.js'), 'utf8');
   const swJs = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.webmanifest'), 'utf8'));
-  assert(versionJs.includes("'10.0.0'") && versionJs.includes('chenyuan-v100-10.0.0'), 'version.js 升级到 10.0.0 / chenyuan-v100-10.0.0');
-  assert(swJs.includes("CACHE = 'chenyuan-v100-10.0.0'") && swJs.includes('./index.html') && swJs.includes('./version.js'), 'sw.js 缓存名与离线预缓存同步 V10');
+  assert(versionJs.includes("'10.1.0'") && versionJs.includes('chenyuan-v101-10.1.0'), 'version.js 升级到 10.1.0 / chenyuan-v101-10.1.0');
+  assert(swJs.includes("CACHE = 'chenyuan-v101-10.1.0'") && swJs.includes('./index.html') && swJs.includes('./version.js'), 'sw.js 缓存名与离线预缓存同步 V10.1');
   assert(manifest.name.includes('自由探索') && manifest.display === 'standalone' && manifest.start_url === './' && manifest.icons.length === 2, 'PWA manifest 保持离线安装信息');
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   assert(html.includes('id="cyPayload"') || html.includes('data-v3-module="v10_core.js"'), 'index.html 已由 V10 构建（payload 或内联模块）');
@@ -812,7 +812,7 @@ try {
         }
         return { keys, hasIndex, hasVersion };
       });
-      assert(cache.keys.includes('chenyuan-v100-10.0.0') && cache.hasIndex && cache.hasVersion, 'SW 安装后缓存名为 V10 并预缓存 index.html 与 version.js', cache);
+      assert(cache.keys.includes('chenyuan-v101-10.1.0') && cache.hasIndex && cache.hasVersion, 'SW 安装后缓存名为 V10.1 并预缓存 index.html 与 version.js', cache);
       await ctx2.setOffline(true);
       errs2.length = 0;
       await page2.reload({ waitUntil:'domcontentloaded' });
@@ -823,7 +823,7 @@ try {
         core:!!window.V10Core, combat:!!window.V10Combat, sect:!!window.V10Sect, war:!!window.V10War,
         text:(document.body.innerText || '').length
       }));
-      assert(offline.version === '10.0.0' && offline.build === 'chenyuan-v100-10.0.0' && offline.core && offline.combat && offline.sect && offline.war && offline.text > 100, '断网重载后游戏与 V10 模块仍可启动（PWA 离线可用）', offline);
+      assert(offline.version === '10.1.0' && offline.build === 'chenyuan-v101-10.1.0' && offline.core && offline.combat && offline.sect && offline.war && offline.text > 100, '断网重载后游戏与 V10 模块仍可启动（PWA 离线可用）', offline);
       assert(errs2.length === 0, '离线启动 0 pageerror', errs2.slice(0, 3));
     } finally {
       await ctx2.close();

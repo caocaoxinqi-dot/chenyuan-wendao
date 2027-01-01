@@ -482,7 +482,7 @@ try {
     await offlinePage.waitForTimeout(300);
     const cached = await offlinePage.evaluate(async () => {
       const keys = await caches.keys();
-      const cache = await caches.open('chenyuan-v100-10.0.0');
+      const cache = await caches.open('chenyuan-v101-10.1.0');
       const urls = (await cache.keys()).map(request => request.url);
       return {
         keys,
@@ -502,9 +502,9 @@ try {
       text:(document.body.innerText || '').length
     }));
     evidence.offline = { cached, offline, errors:offlineErrors };
-    assert(cached.keys.includes('chenyuan-v100-10.0.0') && cached.hasIndex && cached.hasVersion,
+    assert(cached.keys.includes('chenyuan-v101-10.1.0') && cached.hasIndex && cached.hasVersion,
       'Service Worker 预缓存 V10 index.html 与 version.js', cached);
-    assert(offline.version === '10.0.0' && offline.build === 'chenyuan-v100-10.0.0' &&
+    assert(offline.version === '10.1.0' && offline.build === 'chenyuan-v101-10.1.0' &&
       offline.core && offline.cyux && offline.text > 100 && offlineErrors.length === 0,
       '断网重载后仍可启动游戏与整合模块', { offline, offlineErrors });
   } finally {

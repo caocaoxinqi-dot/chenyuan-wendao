@@ -308,7 +308,7 @@ try {
       version:window.CY_VERSION, build:window.CY_BUILD
     };
   }, r => {
-    assert(r.version === '10.0.0' && r.build === 'chenyuan-v100-10.0.0', '版本与构建标识同步到 10.0.0 / chenyuan-v100-10.0.0', { version:r.version, build:r.build });
+    assert(r.version === '10.1.0' && r.build === 'chenyuan-v101-10.1.0', '版本与构建标识同步到 10.1.0 / chenyuan-v101-10.1.0', { version:r.version, build:r.build });
     assert(r.versions.every(v => v === '9.0.0'), '七个 v9 模块 API 版本均为 9.0.0', r.versions);
     assert(r.present.every(Boolean) && r.pure, 'ensureAll 后七个状态均为独立纯 JSON 对像', { present:r.present, pure:r.pure });
     assert(r.recreated && r.unchanged, '删除 v9 字段的旧档可惰性补齐，且不改写灵石/年龄/旧系统', { recreated:r.recreated, unchanged:r.unchanged });

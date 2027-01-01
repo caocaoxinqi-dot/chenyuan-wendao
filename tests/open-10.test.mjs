@@ -9,7 +9,7 @@ fs.mkdirSync(reportDir, { recursive: true });
 
 const rep = makeReporter('open-10');
 const evidence = {
-  line: '10', version: '10.0.0', baseline: 'b46980eddf0d47f183e3c4bd6200b5acc3097326',
+  line: '10', version: '10.1.0', baseline: 'b46980eddf0d47f183e3c4bd6200b5acc3097326',
   startedAt: new Date().toISOString(), checks: {}, notes: [
     '02 号线已合入（open/02 提交 77114d4、2ed97b4）：200 项成就按真实行为语义验收，CYOpen.honors 为只读记录域；本文件补充 02 与公共层/08 的联调断言，详细核对表见 docs/open/02-audit.json。'
   ]

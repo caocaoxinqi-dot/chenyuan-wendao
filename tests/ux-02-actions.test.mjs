@@ -134,7 +134,7 @@ try {
     keys:Object.keys(window.CYUX || {}),
     oldDock:!!document.querySelector('#v10Dock.v10-dock:not(.cyux-actions)')
   }), null, 'boot');
-  check(boot.version === '10.0.0' && boot.build === 'chenyuan-v100-10.0.0', '真实页面仍是 V10.0.0 基线', boot);
+  check(boot.version === '10.1.0' && boot.build === 'chenyuan-v101-10.1.0', '真实页面已发布为 V10.1.0', boot);
   check(boot.actions, 'CYUX.actions.html / sync 已随默认构建加载', boot);
   check(boot.keys.includes('actions'), 'CYUX 包含本模块 actions', boot.keys);
 
@@ -571,7 +571,7 @@ try {
   const summary = {
     utc:new Date().toISOString(),
     baseline:'71ccb273d2712c53c5d9f69d67a494932a82aca0',
-    version:'10.0.0',
+    version:'10.1.0',
     passed, failed,
     results,
     pageErrors,

@@ -298,6 +298,53 @@ function advanceMonths(s, n, reason){
   try { tick(s, s.worldMonths); } catch(_){}
   return n;
 }
+function worldsBridge(){
+  try { return window.CYOpen && window.CYOpen.worlds ? window.CYOpen.worlds : null; } catch(_){ return null; }
+}
+function worldsPos(s){
+  const e = ensure(s);
+  if(!e) return null;
+  const ws = e.worlds && e.worlds[e.currentWorldId] ? e.worlds[e.currentWorldId] : null;
+  if(!ws || !ws.current) return null;
+  if(!locDef(e.currentWorldId, ws.current)) return null;
+  return { worldId:e.currentWorldId, locId:ws.current };
+}
+function worldsNotifyMove(s, via, from){
+  const W = worldsBridge();
+  if(!W || typeof W.onExploreMove !== 'function') return;
+  const pos = worldsPos(s);
+  if(!pos) return;
+  try { W.onExploreMove(s, { worldId:pos.worldId, locId:pos.locId, via:via, from:from || null }); } catch(_){ void 0; }
+}
+function worldsSetAnchor(s){
+  const e = ensure(s);
+  if(!e) return null;
+  if(!obj(e.flags)) e.flags = {};
+  const pos = worldsPos(s);
+  if(pos) e.flags.returnAnchor = { worldId:pos.worldId, locId:pos.locId, at:nowMonth(s) };
+  return e.flags.returnAnchor || null;
+}
+function worldsRestoreAnchor(s, via){
+  const e = ensure(s);
+  if(!e) return false;
+  const cur = worldsPos(s);
+  const W = worldsBridge();
+  if(cur){
+    if(W && typeof W.onReturn === 'function'){ try { W.onReturn(s, { via:via }); } catch(_){ void 0; } }
+    return false;
+  }
+  const anchor = obj(e.flags && e.flags.returnAnchor);
+  let moved = false;
+  if(anchor && locDef(anchor.worldId, anchor.locId) && e.worlds && e.worlds[anchor.worldId] && e.worlds[anchor.worldId].discovered && e.worlds[anchor.worldId].discovered[anchor.locId]){
+    e.currentWorldId = anchor.worldId;
+    e.worlds[anchor.worldId].current = anchor.locId;
+    e.worlds[anchor.worldId].lastAt = nowMonth(s);
+    moved = true;
+  }
+  if(e.flags) e.flags.returnAnchor = null;
+  if(moved && W && typeof W.onReturn === 'function'){ try { W.onReturn(s, { via:via }); } catch(_){ void 0; } }
+  return moved;
+}
 function addInsight(s, n){
   n = Math.round(num(n, 0));
   if(!n) return 0;
@@ -502,6 +549,7 @@ function enterWorld(s, worldId){
   if(!e) return fail('命途尚未落笔');
   const def = worldDef(worldId);
   if(!def) return fail('此界尚未显化');
+  const beforePos = worldsPos(s);
   const prev = e.currentWorldId;
   const ws = worldState(e, worldId);
   const costs = [];
@@ -524,6 +572,7 @@ function enterWorld(s, worldId){
     if(row && !row.visited){ row.visited = true; row.visits = 1; e.stats.locationsVisited++; first = true; }
   }
   checkAchievements(s);
+  worldsNotifyMove(s, 'enterWorld', beforePos);
   return {
     ok:true, text:'你踏入' + def.name + '，落脚在「' + ((locDef(worldId, ws.current) || {}).name || '落脚点') + '」。',
     world:def, worldState:ws, gains:first ? ['初至：' + ((locDef(worldId, ws.current) || {}).name || '落脚点')] : [], costs
@@ -582,6 +631,7 @@ function travelTo(s, locId){
   const curDef = locDef(wid, ws.current);
   if(!curDef) return fail('当前落脚点不明');
   if(curDef.links.indexOf(locId) < 0) return fail('这里没有直达路线，需沿相邻地点前往或使用传送阵');
+  const beforePos = worldsPos(s);
   const wdef = worldDef(wid);
   const costs = [];
   const gains = [];
@@ -608,6 +658,7 @@ function travelTo(s, locId){
   checkHiddenBossFound(s, wid, locId);
   pushLog(s, e, '抵达「' + def.name + '」' + (firstVisit ? '，初次踏足。' : '。'), '赶路', wid);
   checkAchievements(s);
+  worldsNotifyMove(s, 'travelTo', beforePos);
   return {
     ok:true, text:'你沿路线抵达「' + def.name + '」' + (costs.length ? '（' + costs.join(' · ') + '）' : '') + '。',
     location:def, gains, costs, firstVisit, worldState:ws
@@ -641,6 +692,7 @@ function teleportTo(s, locId){
   if(!def) return fail('此处不在此界');
   if(!def.portal) return fail('目标没有传送阵');
   const ws = worldState(e, wid);
+  if(!ws.current || !ws.discovered[ws.current]) return fail('当前落脚点不明');
   const curDef = locDef(wid, ws.current);
   if(!curDef || !curDef.portal) return fail('需先站在已激活的传送阵上');
   if(ws.portals.indexOf(curDef.id) < 0) return fail('当前传送阵尚未激活');
@@ -648,6 +700,7 @@ function teleportTo(s, locId){
   if(ws.current === locId) return fail('你已经在传送阵另一端');
   const row = ws.discovered[locId];
   if(!row) return fail('目标传送阵还在迷雾中');
+  const beforePos = worldsPos(s);
   advanceMonths(s, 1, '传送阵');
   ws.current = locId;
   ws.lastAt = nowMonth(s);
@@ -657,6 +710,7 @@ function teleportTo(s, locId){
   checkHiddenBossFound(s, wid, locId);
   pushLog(s, e, '借传送阵抵达「' + def.name + '」。', '传送阵', wid);
   checkAchievements(s);
+  worldsNotifyMove(s, 'teleportTo', beforePos);
   return { ok:true, text:'灵光一闪，你借传送阵抵达「' + def.name + '」。', location:def, gains:firstVisit ? ['初至：' + def.name] : [], costs:['耗时 1 月'], firstVisit };
 }
 function restAt(s, locId){
@@ -1039,7 +1093,8 @@ function buildSecretRun(s, realm, run){
   run.depth = Math.max(0, Math.round(num(run.depth, 0)));
   run.path = [];
   run.abilities = [];
-  run.flags = { bossWeaken:0, hiddenFound:false, betrayed:false, trickUsed:false, restCount:0 };
+  run.flags = { bossWeaken:0, hiddenFound:false, betrayed:false, trickUsed:false, restCount:0, returnAnchor:(function(){ const pos = worldsPos(s); return pos ? { worldId:pos.worldId, locId:pos.locId } : null; })() };
+  worldsSetAnchor(s);
   run.ally = null;
   run.pending = null;
   run.rival = run.rival && typeof run.rival === 'object' ? run.rival : null;
@@ -1660,6 +1715,7 @@ function onSecretFinish(s, run, result, meta){
   };
   pushCap(e.secret.history, row, CAP.secretHistory, true);
   pushLog(s, e, (kind === 'retreat' ? '从' : kind === 'fail' ? '败退' : '走完') + '「' + row.realmName + '」' + (foundNames.length ? '，所得：' + foundNames.slice(0, 4).join('、') : '') + '。', '秘境');
+  worldsRestoreAnchor(s, 'secret-return');
   checkAchievements(s);
 }
 function seizeBonus(s){
@@ -1938,10 +1994,11 @@ function enterDungeon(s, dungeonId){
   }
   const cost = 10;
   if(num(s.stones, 0) < cost) return fail('进入副本需要 ' + cost + ' 灵石');
+  const anchor = worldsSetAnchor(s);
   s.stones = Math.round(num(s.stones, 0) - cost);
   const now = nowMonth(s);
   e.dungeons.active = {
-    dungeonId:def.id, stage:0, flags:{}, keys:{}, mechanicLog:{}, correct:0, damageTaken:0,
+    dungeonId:def.id, stage:0, flags:{ returnAnchor:anchor ? { worldId:anchor.worldId, locId:anchor.locId } : null }, keys:{}, mechanicLog:{}, correct:0, damageTaken:0,
     log:[], startedAt:now, hpStart:Math.round(num(s.hp, 100))
   };
   advanceMonths(s, 1, '进入副本');
@@ -2083,6 +2140,7 @@ function finishDungeon(s, def, active, win, hidden, lead){
     pushLog(s, e, (lead ? lead + ' ' : '') + '在副本「' + def.name + '」中败退。', '副本', def.worldId);
   }
   e.dungeons.active = null;
+  worldsRestoreAnchor(s, 'dungeon-return');
   checkAchievements(s);
   return { ok:true, win:!!win, hidden:!!hidden, text:(lead ? lead + ' ' : '') + (win ? (hidden ? '隐藏通关' : '通关') + '「' + def.name + '」：' + gains.join('、') + '。' : '你在「' + def.name + '」中败退。'), gains, costs, dungeon:def };
 }
@@ -2128,6 +2186,7 @@ function dungeonRetreat(s){
   pushCap(e.dungeons.history, { at:nowMonth(s), dungeonId:active.dungeonId, name:name, win:false, retreat:true, hidden:false, first:false, gains:[], costs:[], text:'从「' + name + '」中途撤离。' }, CAP.dungeonHistory, true);
   e.dungeons.active = null;
   pushLog(s, e, '从副本「' + name + '」中途撤离，已得物品保留。', '副本', def ? def.worldId : '');
+  worldsRestoreAnchor(s, 'dungeon-return');
   checkAchievements(s);
   return { ok:true, text:'你从「' + name + '」中途撤离，已得物品保留。', gains:[], costs:[] };
 }
@@ -2506,6 +2565,7 @@ function towerStart(s){
   if(t.run) return fail('试炼尚未结束，先继续或退出');
   e.seq = Math.max(0, Math.round(num(e.seq, 0))) + 1;
   t.run = { floor:1, startedAt:nowMonth(s), seedKey:'tower:' + seedOf(s) + ':' + nowMonth(s) + ':' + e.seq, rewards:0, log:[], settled:{} };
+  worldsSetAnchor(s);
   pushLog(s, e, '踏入无尽试炼塔，从第 1 层开始。', '挑战');
   return { ok:true, text:'你推开试炼塔大门，第 1 层守关者已经就位。', run:t.run };
 }
@@ -2564,6 +2624,7 @@ function towerStep(s, mode){
     addInsight(s, 3); gains.push('悟性 +3');
     pushLog(s, e, '通关无尽试炼塔 30 层！', '挑战');
   } else pushLog(s, e, '试炼塔第 ' + floor + ' 层通过。', '挑战');
+  if(cleared) worldsRestoreAnchor(s, 'tower-return');
   checkAchievements(s);
   return { ok:true, win:true, cleared, text:'你击败第 ' + floor + ' 层守关者' + (cleared ? '，登顶无尽试炼塔！' : '，下一层大门开启。'), gains, costs, floor, best:t.best };
 }
@@ -2575,6 +2636,7 @@ function towerRetreat(s){
   const floor = Math.max(0, Math.round(num(t.run.floor, 1)) - 1);
   t.run = null;
   pushLog(s, e, '从试炼塔第 ' + (floor || 1) + ' 层退出。', '挑战');
+  worldsRestoreAnchor(s, 'tower-return');
   return { ok:true, text:'你收手退出试炼塔，已通过 ' + floor + ' 层。', gains:[], costs:[] };
 }
 function escapeStart(s){
@@ -2585,6 +2647,7 @@ function escapeStart(s){
   const now = nowMonth(s);
   e.seq = Math.max(0, Math.round(num(e.seq, 0))) + 1;
   esc.active = { round:0, maxRounds:5, progress:0, target:5, hpLost:0, startedAt:now, seedKey:'escape:' + seedOf(s) + ':' + now + ':' + e.seq, log:[], done:false };
+  worldsSetAnchor(s);
   pushLog(s, e, '踏入限时逃生试炼：五息之内冲出崩坏禁地。', '挑战');
   return { ok:true, text:'限时逃生开始：五息之内冲出禁地，走稳每一步比贪快更可靠。', active:esc.active };
 }
@@ -2647,6 +2710,7 @@ function escapeStep(s, choiceIdx){
     advanceMonths(s, 1, '限时逃生');
     pushLog(s, e, text, '挑战');
   }
+  if(ended) worldsRestoreAnchor(s, 'escape-return');
   checkAchievements(s);
   return { ok:true, ended, success, text, gains, costs, active:esc.active, round:a.round, progress:a.progress, target:a.target };
 }
@@ -2658,6 +2722,7 @@ function escapeRetreat(s){
   const round = esc.active.round;
   esc.active = null;
   pushLog(s, e, '主动放弃限时逃生（第 ' + round + ' 息）。', '挑战');
+  worldsRestoreAnchor(s, 'escape-return');
   return { ok:true, text:'你放弃这次限时逃生，退出试炼场。', gains:[], costs:[] };
 }
 function survivalStart(s){
@@ -2668,6 +2733,7 @@ function survivalStart(s){
   const now = nowMonth(s);
   e.seq = Math.max(0, Math.round(num(e.seq, 0))) + 1;
   sv.active = { wave:0, maxWaves:5, score:0, hpLost:0, startedAt:now, seedKey:'survive:' + seedOf(s) + ':' + now + ':' + e.seq, log:[], done:false };
+  worldsSetAnchor(s);
   pushLog(s, e, '进入极限生存试炼：五波灾劫，稳住气血。', '挑战');
   return { ok:true, text:'极限生存开始：五波灾劫，可守可采可伏击，先活下来。', active:sv.active };
 }
@@ -2735,6 +2801,7 @@ function survivalStep(s, mode){
     advanceMonths(s, 1, '极限生存');
     pushLog(s, e, text, '挑战');
   }
+  if(ended) worldsRestoreAnchor(s, 'survival-return');
   checkAchievements(s);
   return { ok:true, ended, success, text, gains, costs, active:sv.active, wave:a.wave, maxWaves:a.maxWaves, score:a.score };
 }
@@ -2746,6 +2813,7 @@ function survivalRetreat(s){
   const wave = sv.active.wave;
   sv.active = null;
   pushLog(s, e, '退出极限生存（第 ' + wave + ' 波）。', '挑战');
+  worldsRestoreAnchor(s, 'survival-return');
   return { ok:true, text:'你退出极限生存试炼。', gains:[], costs:[] };
 }
 function challengeHiddenBoss(s, bossId, mode){
@@ -2825,6 +2893,10 @@ function tick(s, now){
   });
   const added = checkAchievements(s);
   changed += added.length;
+  try {
+    const W = worldsBridge();
+    if(W && typeof W.tick === 'function') changed += Math.max(0, Math.round(num(W.tick(s, m), 0)));
+  } catch(_){ void 0; }
   return changed;
 }
 
@@ -3062,6 +3134,7 @@ function mapTabHtml(s, e){
       modHtml + changeHtml + rewardHtml + legacyHtml +
     '</div>' +
     '<div class="v10-map" data-v10map="' + esc(wid) + '"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' + lines + '</svg>' + nodesHtml + '</div>' +
+    '<div class="v10-actions"><button type="button" class="v10-btn primary" data-v10="openWorlds">进入诸天行旅</button></div>' +
     '<div class="v10-legend">点迷雾探路 · 点相邻地点赶路 · 点当前地点查看探索与休整 · ◈传送阵 ⚔副本 ★已清空</div>' +
     detailHtml +
     '<div class="v10-card"><div class="v10-card-head"><b>探索记录</b><span>近 6 条</span></div>' + logHtml + '</div>';
@@ -3519,10 +3592,16 @@ function dispatch(s, act, el){
   if(act === 'bossSmart') return challengeHiddenBoss(s, id, 'smart');
   if(act === 'achClaim') return claimAchievement(s, id);
   if(act === 'openWorld'){ openPanel('map'); return { ok:true, silent:true }; }
+  if(act === 'openWorlds'){
+    const W = worldsBridge();
+    if(!W || typeof W.openPanel !== 'function') return fail('诸天行旅尚未载入');
+    W.openPanel();
+    return { ok:true, silent:true };
+  }
   return fail('未知操作');
 }
 function refreshModal(s, act){
-  if(act === 'openWorld') return;
+  if(act === 'openWorld' || act === 'openWorlds') return;
   try {
     const main = document.querySelector('#modalRoot [data-v10panel="main"]');
     if(main){

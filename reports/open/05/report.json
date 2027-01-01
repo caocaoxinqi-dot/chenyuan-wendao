@@ -1,0 +1,1283 @@
+{
+  "generatedBy": "tests/open-05.test.mjs",
+  "baseline": "b46980eddf0d47f183e3c4bd6200b5acc3097326",
+  "branch": "open/05",
+  "browser": {
+    "playwrightSource": "module:playwright",
+    "chromeSource": "Windows Chrome",
+    "chromePath": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
+  },
+  "checks": {
+    "birth": {
+      "hasW": true,
+      "version": "10.0.0",
+      "graph": {
+        "nodes": 117,
+        "edges": 227,
+        "crossEdges": 33,
+        "worlds": [
+          "qingming",
+          "yaogu",
+          "xingxu",
+          "huangquan",
+          "taichu",
+          "wugou",
+          "jiashi",
+          "mofa",
+          "honghuang",
+          "wudao",
+          "shikong",
+          "haiyang",
+          "xuwang"
+        ],
+        "routeIds": [
+          "ir:qingming:qm_city|qm_market",
+          "ir:qingming:qm_city|qm_spring",
+          "ir:qingming:qm_city|qm_wild",
+          "ir:qingming:qm_sect|qm_wild",
+          "ir:qingming:qm_abyss|qm_sect",
+          "ir:qingming:qm_market|qm_sect",
+          "ir:qingming:qm_battlefield|qm_market",
+          "ir:qingming:qm_forbidden|qm_market",
+          "ir:qingming:qm_abyss|qm_forbidden",
+          "ir:qingming:qm_forbidden|qm_hidden",
+          "ir:qingming:qm_abyss|qm_battlefield",
+          "ir:qingming:qm_abyss|qm_spring",
+          "ir:qingming:qm_battlefield|qm_hidden",
+          "ir:qingming:qm_hidden|qm_spring",
+          "ir:yaogu:yg_city|yg_market",
+          "ir:yaogu:yg_city|yg_spring",
+          "ir:yaogu:yg_city|yg_wild",
+          "ir:yaogu:yg_forbidden|yg_wild",
+          "ir:yaogu:yg_sect|yg_wild",
+          "ir:yaogu:yg_abyss|yg_sect",
+          "ir:yaogu:yg_market|yg_sect",
+          "ir:yaogu:yg_battlefield|yg_market",
+          "ir:yaogu:yg_forbidden|yg_market",
+          "ir:yaogu:yg_abyss|yg_forbidden",
+          "ir:yaogu:yg_forbidden|yg_hidden",
+          "ir:yaogu:yg_abyss|yg_battlefield",
+          "ir:yaogu:yg_abyss|yg_spring",
+          "ir:yaogu:yg_battlefield|yg_hidden",
+          "ir:yaogu:yg_hidden|yg_spring",
+          "ir:xingxu:xx_city|xx_market",
+          "ir:xingxu:xx_city|xx_observatory",
+          "ir:xingxu:xx_city|xx_wild",
+          "ir:xingxu:xx_forbidden|xx_wild",
+          "ir:xingxu:xx_sect|xx_wild",
+          "ir:xingxu:xx_abyss|xx_sect",
+          "ir:xingxu:xx_market|xx_sect",
+          "ir:xingxu:xx_battlefield|xx_market",
+          "ir:xingxu:xx_forbidden|xx_market",
+          "ir:xingxu:xx_abyss|xx_forbidden",
+          "ir:xingxu:xx_forbidden|xx_hidden",
+          "ir:xingxu:xx_abyss|xx_battlefield",
+          "ir:xingxu:xx_abyss|xx_observatory",
+          "ir:xingxu:xx_battlefield|xx_hidden",
+          "ir:xingxu:xx_hidden|xx_observatory",
+          "ir:huangquan:hq_city|hq_ferry",
+          "ir:huangquan:hq_city|hq_market",
+          "ir:huangquan:hq_city|hq_wild",
+          "ir:huangquan:hq_forbidden|hq_wild",
+          "ir:huangquan:hq_sect|hq_wild",
+          "ir:huangquan:hq_abyss|hq_sect",
+          "ir:huangquan:hq_market|hq_sect",
+          "ir:huangquan:hq_battlefield|hq_market",
+          "ir:huangquan:hq_forbidden|hq_market",
+          "ir:huangquan:hq_abyss|hq_forbidden",
+          "ir:huangquan:hq_forbidden|hq_hidden",
+          "ir:huangquan:hq_abyss|hq_battlefield",
+          "ir:huangquan:hq_abyss|hq_ferry",
+          "ir:huangquan:hq_battlefield|hq_hidden",
+          "ir:huangquan:hq_ferry|hq_hidden",
+          "ir:taichu:tc_city|tc_market",
+          "ir:taichu:tc_city|tc_platform",
+          "ir:taichu:tc_city|tc_wild",
+          "ir:taichu:tc_forbidden|tc_wild",
+          "ir:taichu:tc_sect|tc_wild",
+          "ir:taichu:tc_abyss|tc_sect",
+          "ir:taichu:tc_market|tc_sect",
+          "ir:taichu:tc_battlefield|tc_market",
+          "ir:taichu:tc_forbidden|tc_market",
+          "ir:taichu:tc_abyss|tc_forbidden",
+          "ir:taichu:tc_forbidden|tc_hidden",
+          "ir:taichu:tc_abyss|tc_battlefield",
+          "ir:taichu:tc_abyss|tc_platform",
+          "ir:taichu:tc_battlefield|tc_hidden",
+          "ir:taichu:tc_hidden|tc_platform",
+          "ir:wugou:wg_city|wg_market",
+          "ir:wugou:wg_city|wg_pagoda",
+          "ir:wugou:wg_city|wg_wild",
+          "ir:wugou:wg_forbidden|wg_wild",
+          "ir:wugou:wg_sect|wg_wild",
+          "ir:wugou:wg_abyss|wg_sect",
+          "ir:wugou:wg_market|wg_sect",
+          "ir:wugou:wg_battlefield|wg_market",
+          "ir:wugou:wg_forbidden|wg_market",
+          "ir:wugou:wg_abyss|wg_forbidden",
+          "ir:wugou:wg_forbidden|wg_hidden",
+          "ir:wugou:wg_abyss|wg_battlefield",
+          "ir:wugou:wg_abyss|wg_pagoda",
+          "ir:wugou:wg_battlefield|wg_hidden",
+          "ir:wugou:wg_hidden|wg_pagoda",
+          "ir:jiashi:js_city|js_market",
+          "ir:jiashi:js_city|js_tower",
+          "ir:jiashi:js_city|js_wild",
+          "ir:jiashi:js_forbidden|js_wild",
+          "ir:jiashi:js_sect|js_wild",
+          "ir:jiashi:js_abyss|js_sect",
+          "ir:jiashi:js_market|js_sect",
+          "ir:jiashi:js_battlefield|js_market",
+          "ir:jiashi:js_forbidden|js_market",
+          "ir:jiashi:js_abyss|js_forbidden",
+          "ir:jiashi:js_forbidden|js_hidden",
+          "ir:jiashi:js_abyss|js_battlefield",
+          "ir:jiashi:js_abyss|js_tower",
+          "ir:jiashi:js_battlefield|js_hidden",
+          "ir:jiashi:js_hidden|js_tower",
+          "ir:mofa:mf_city|mf_market",
+          "ir:mofa:mf_city|mf_observatory",
+          "ir:mofa:mf_city|mf_wild",
+          "ir:mofa:mf_forbidden|mf_wild",
+          "ir:mofa:mf_sect|mf_wild",
+          "ir:mofa:mf_abyss|mf_sect",
+          "ir:mofa:mf_market|mf_sect",
+          "ir:mofa:mf_battlefield|mf_market",
+          "ir:mofa:mf_forbidden|mf_market",
+          "ir:mofa:mf_abyss|mf_forbidden",
+          "ir:mofa:mf_forbidden|mf_hidden",
+          "ir:mofa:mf_abyss|mf_battlefield",
+          "ir:mofa:mf_abyss|mf_observatory",
+          "ir:mofa:mf_battlefield|mf_hidden",
+          "ir:mofa:mf_hidden|mf_observatory",
+          "ir:honghuang:hh_altar|hh_city",
+          "ir:honghuang:hh_city|hh_market",
+          "ir:honghuang:hh_city|hh_wild",
+          "ir:honghuang:hh_forbidden|hh_wild",
+          "ir:honghuang:hh_sect|hh_wild",
+          "ir:honghuang:hh_abyss|hh_sect",
+          "ir:honghuang:hh_market|hh_sect",
+          "ir:honghuang:hh_battlefield|hh_market",
+          "ir:honghuang:hh_forbidden|hh_market",
+          "ir:honghuang:hh_abyss|hh_forbidden",
+          "ir:honghuang:hh_forbidden|hh_hidden",
+          "ir:honghuang:hh_abyss|hh_altar",
+          "ir:honghuang:hh_abyss|hh_battlefield",
+          "ir:honghuang:hh_battlefield|hh_hidden",
+          "ir:honghuang:hh_altar|hh_hidden",
+          "ir:wudao:wd_arena|wd_city",
+          "ir:wudao:wd_city|wd_market",
+          "ir:wudao:wd_city|wd_wild",
+          "ir:wudao:wd_forbidden|wd_wild",
+          "ir:wudao:wd_sect|wd_wild",
+          "ir:wudao:wd_abyss|wd_sect",
+          "ir:wudao:wd_market|wd_sect",
+          "ir:wudao:wd_battlefield|wd_market",
+          "ir:wudao:wd_forbidden|wd_market",
+          "ir:wudao:wd_abyss|wd_forbidden",
+          "ir:wudao:wd_forbidden|wd_hidden",
+          "ir:wudao:wd_abyss|wd_arena",
+          "ir:wudao:wd_abyss|wd_battlefield",
+          "ir:wudao:wd_battlefield|wd_hidden",
+          "ir:wudao:wd_arena|wd_hidden",
+          "ir:shikong:sk_city|sk_market",
+          "ir:shikong:sk_city|sk_rift",
+          "ir:shikong:sk_city|sk_wild",
+          "ir:shikong:sk_forbidden|sk_wild",
+          "ir:shikong:sk_sect|sk_wild",
+          "ir:shikong:sk_abyss|sk_sect",
+          "ir:shikong:sk_market|sk_sect",
+          "ir:shikong:sk_battlefield|sk_market",
+          "ir:shikong:sk_forbidden|sk_market",
+          "ir:shikong:sk_abyss|sk_forbidden",
+          "ir:shikong:sk_forbidden|sk_hidden",
+          "ir:shikong:sk_abyss|sk_battlefield",
+          "ir:shikong:sk_abyss|sk_rift",
+          "ir:shikong:sk_battlefield|sk_hidden",
+          "ir:shikong:sk_hidden|sk_rift",
+          "ir:haiyang:hy_city|hy_market",
+          "ir:haiyang:hy_city|hy_tide",
+          "ir:haiyang:hy_city|hy_wild",
+          "ir:haiyang:hy_forbidden|hy_wild",
+          "ir:haiyang:hy_sect|hy_wild",
+          "ir:haiyang:hy_abyss|hy_sect",
+          "ir:haiyang:hy_market|hy_sect",
+          "ir:haiyang:hy_battlefield|hy_market",
+          "ir:haiyang:hy_forbidden|hy_market",
+          "ir:haiyang:hy_abyss|hy_forbidden",
+          "ir:haiyang:hy_forbidden|hy_hidden",
+          "ir:haiyang:hy_abyss|hy_battlefield",
+          "ir:haiyang:hy_abyss|hy_tide",
+          "ir:haiyang:hy_battlefield|hy_hidden",
+          "ir:haiyang:hy_hidden|hy_tide",
+          "ir:xuwang:xw_city|xw_lake",
+          "ir:xuwang:xw_city|xw_market",
+          "ir:xuwang:xw_city|xw_wild",
+          "ir:xuwang:xw_forbidden|xw_wild",
+          "ir:xuwang:xw_sect|xw_wild",
+          "ir:xuwang:xw_abyss|xw_sect",
+          "ir:xuwang:xw_market|xw_sect",
+          "ir:xuwang:xw_battlefield|xw_market",
+          "ir:xuwang:xw_forbidden|xw_market",
+          "ir:xuwang:xw_abyss|xw_forbidden",
+          "ir:xuwang:xw_forbidden|xw_hidden",
+          "ir:xuwang:xw_abyss|xw_battlefield",
+          "ir:xuwang:xw_abyss|xw_lake",
+          "ir:xuwang:xw_battlefield|xw_hidden",
+          "ir:xuwang:xw_hidden|xw_lake",
+          "cr_qm_yg",
+          "cr_qm_yg_work",
+          "cr_qm_yg_spring",
+          "cr_qm_wd",
+          "cr_qm_wd_ancient",
+          "cr_qm_js",
+          "cr_qm_js_escort",
+          "cr_yg_hh",
+          "cr_yg_hh_migrate",
+          "cr_yg_wg",
+          "cr_wg_hy",
+          "cr_wg_hy_lotus",
+          "cr_wg_hy_sea",
+          "cr_hy_hq",
+          "cr_hy_hq_tide",
+          "cr_hq_xw",
+          "cr_hq_xw_true",
+          "cr_xw_sk",
+          "cr_xw_sk_anchor",
+          "cr_sk_mf",
+          "cr_sk_mf_contract",
+          "cr_mf_xx",
+          "cr_mf_xx_calibrated",
+          "cr_xx_js",
+          "cr_xx_js_credential",
+          "cr_js_wd",
+          "cr_js_wd_cred",
+          "cr_wd_tc",
+          "cr_wd_tc_decree",
+          "cr_tc_hh",
+          "cr_tc_hh_path",
+          "cr_tc_wg",
+          "cr_tc_wg_sutra"
+        ]
+      },
+      "vg": {
+        "ok": true,
+        "issues": [],
+        "nodes": 117,
+        "edges": 227,
+        "crossEdges": 33,
+        "worlds": 13
+      },
+      "oldLabel": "青溪村",
+      "truth": {
+        "layer": "birth",
+        "worldId": "",
+        "locId": "",
+        "worldName": "凡尘乡里",
+        "locName": "雪坡村",
+        "type": "",
+        "danger": 1,
+        "desc": "北原玄冰城外的雪坡小村。",
+        "law": "",
+        "rule": "",
+        "ruleDesc": "",
+        "regionName": "雪原",
+        "label": "雪坡村",
+        "source": "birth",
+        "v3LocId": "qingxi",
+        "v3Name": "青溪村",
+        "birthRegionId": "xuepo",
+        "birthRegionName": "雪坡村",
+        "birthNote": "北原玄冰城外的雪坡小村。",
+        "mismatch": true
+      },
+      "label": "雪坡村",
+      "birth": {
+        "regionId": "xuepo",
+        "regionName": "雪坡村",
+        "legacyLocId": "xuanbing",
+        "legacyName": "北原玄冰城",
+        "note": "北原玄冰城外的雪坡小村。",
+        "terrain": "雪原",
+        "mapped": true
+      },
+      "currentLoc": "qingxi",
+      "birthCase": {
+        "label": "临河渡",
+        "oldLabel": "青溪村",
+        "mismatch": true,
+        "birthRegion": "临河渡",
+        "legacyLoc": "qingxi",
+        "reconciled": "qingxi",
+        "afterLabel": "临河渡",
+        "legacyTravelLabel": "青石城",
+        "legacyExpected": "青石城",
+        "legacyLayer": "legacy",
+        "legacyFact": "world.arrived"
+      },
+      "readonly": {
+        "same": true,
+        "offers": 6,
+        "viewLayer": "worlds",
+        "htmlLen": 14294,
+        "hasDataV10": false
+      },
+      "failures": [
+        {
+          "o": "worlds.work",
+          "c": "work:not_exist",
+          "ok": false,
+          "reason": "这里没有这种差事"
+        },
+        {
+          "o": "worlds.place",
+          "c": "moveHome",
+          "ok": false,
+          "reason": "尚未落脚，先用「落脚」安家"
+        },
+        {
+          "o": "worlds.news",
+          "c": "remote",
+          "ok": false,
+          "reason": "听驿馆消息要 2 灵石；灵石不够可先做工，或改用免费的「打听本地」"
+        },
+        {
+          "o": "worlds.route",
+          "c": "journey:wugou:wg_city:fastest",
+          "ok": false,
+          "reason": "暂时找不到通往该地的可行路线（可能封路、法则未通或路资不足）"
+        },
+        {
+          "o": "worlds.route",
+          "c": "travel:not_a_route:pay",
+          "ok": false,
+          "reason": "路线不存在"
+        },
+        {
+          "o": "worlds.route",
+          "c": "travel:cr_qm_yg:pay",
+          "ok": false,
+          "reason": "灵石不足（需 8），可改走帮工路线或先做工攒路资"
+        },
+        {
+          "o": "worlds.ruin",
+          "c": "safe",
+          "ok": false,
+          "reason": "此地没有可探的遗迹（可在远古战场、禁地、深渊、隐藏洞府、宗门遗址或灵脉探索）"
+        },
+        {
+          "o": "worlds.law",
+          "c": "law:swordTemper",
+          "ok": false,
+          "reason": "需先在本地做工攒 1 点「剑意」，或备 1 份「青冥剑髓」"
+        },
+        {
+          "o": "worlds.conflict",
+          "c": "bogus",
+          "ok": false,
+          "reason": "没有这种介入方式"
+        },
+        {
+          "o": "worlds.depart",
+          "c": "enter:no_world:no_loc",
+          "ok": false,
+          "reason": "此界门尚未显化"
+        }
+      ],
+      "failSame": true,
+      "escapeFail": {
+        "ok": false,
+        "reason": "眼下还能自己走动；重伤、被困或路断缺资时才会有人护送你回去",
+        "same": true
+      },
+      "dead": {
+        "ok": false,
+        "dead": true,
+        "offers": 0
+      },
+      "dupWork": {
+        "first": true,
+        "second": false,
+        "sameStones": true,
+        "sameMonth": true
+      },
+      "anchor": {
+        "en": true,
+        "hasAnchor": true,
+        "invalid": true,
+        "retreat": true,
+        "restored": true,
+        "via": "dungeon-return"
+      },
+      "repair": {
+        "ok": true,
+        "moved": true,
+        "loc": "qm_city"
+      }
+    },
+    "routes": {
+      "reach": {
+        "qingming": {
+          "months": 0,
+          "stones": 0,
+          "legs": 0,
+          "self": true
+        },
+        "yaogu": {
+          "months": 2,
+          "stones": 8,
+          "legs": 1
+        },
+        "xingxu": {
+          "months": 6,
+          "stones": 35,
+          "legs": 2
+        },
+        "huangquan": {
+          "months": 11,
+          "stones": 30,
+          "legs": 6
+        },
+        "taichu": {
+          "months": 5,
+          "stones": 28,
+          "legs": 2
+        },
+        "wugou": {
+          "months": 5,
+          "stones": 20,
+          "legs": 2
+        },
+        "jiashi": {
+          "months": 3,
+          "stones": 15,
+          "legs": 1
+        },
+        "mofa": {
+          "months": 9,
+          "stones": 29,
+          "legs": 5
+        },
+        "honghuang": {
+          "months": 4,
+          "stones": 20,
+          "legs": 2
+        },
+        "wudao": {
+          "months": 2,
+          "stones": 10,
+          "legs": 1
+        },
+        "shikong": {
+          "months": 12,
+          "stones": 35,
+          "legs": 6
+        },
+        "haiyang": {
+          "months": 8,
+          "stones": 34,
+          "legs": 3
+        },
+        "xuwang": {
+          "months": 13,
+          "stones": 30,
+          "legs": 7
+        }
+      },
+      "law": {
+        "gatedAvail": false,
+        "gatedReason": "需满足其一：青冥剑界「借剑意淬器」 或 万妖古界「谈迁徙通道」",
+        "work": true,
+        "law": true,
+        "level": 1,
+        "opened": true,
+        "unlockFact": true,
+        "months": 1
+      },
+      "highrisk": {
+        "base": {
+          "avail": true,
+          "access": "force",
+          "stones": 0,
+          "months": 1,
+          "risk": 6
+        },
+        "escort": {
+          "avail": true,
+          "access": "escort",
+          "stones": 0,
+          "months": 4
+        },
+        "lowHp": {
+          "avail": false,
+          "reason": "气血太低，既请不起引路人，也扛不住硬闯，先休养再走。"
+        }
+      },
+      "zero": {
+        "plans": [
+          {
+            "pref": "fastest",
+            "months": 4,
+            "stones": 0,
+            "modes": [
+              "work"
+            ]
+          },
+          {
+            "pref": "alternative",
+            "months": 4,
+            "stones": 0,
+            "modes": [
+              "work"
+            ]
+          }
+        ],
+        "journey": true,
+        "world": "yaogu",
+        "loc": "yg_city",
+        "stones": 0,
+        "month": 6
+      },
+      "closure": {
+        "closed": true,
+        "rebuildChoice": true,
+        "waitOk": true,
+        "reopened": true,
+        "reopenFact": true,
+        "until": 5,
+        "month": 5
+      },
+      "manualReopen": {
+        "steps": 4,
+        "reopened": true,
+        "lastOk": true,
+        "fact": true
+      }
+    },
+    "journeyOps": {
+      "stopInfo": {
+        "ok": true,
+        "status": "stopped",
+        "sameMonth": true,
+        "timeApplied": false
+      },
+      "resumeInfo": {
+        "ok": true,
+        "world": "yaogu",
+        "journey": false
+      },
+      "turnInfo": {
+        "ok": true,
+        "world": "wudao",
+        "loc": "wd_city",
+        "journey": false,
+        "lastJourney": true
+      },
+      "rerInfo": {
+        "ok": true,
+        "world": "wudao",
+        "loc": "wd_city",
+        "journey": false
+      },
+      "abInfo": {
+        "ok": true,
+        "still": true,
+        "journey": false
+      }
+    },
+    "absence": {
+      "a": true,
+      "b": true,
+      "leaveMonth": 6,
+      "advanceMs": 231,
+      "outElapsed": 120,
+      "afterAdvanceMonth": 126,
+      "month": 128,
+      "dead": false,
+      "plans": [
+        {
+          "pref": "fastest",
+          "months": 2,
+          "stones": 8,
+          "legs": 1
+        },
+        {
+          "pref": "cheapest",
+          "months": 4,
+          "stones": 0,
+          "legs": 1
+        }
+      ],
+      "travelOk": true,
+      "world": "yaogu",
+      "loc": "yg_city",
+      "region": {
+        "state": "重建",
+        "prosperity": 30,
+        "history": [
+          {
+            "at": 2,
+            "kind": "crisis",
+            "what": "兽潮过境",
+            "why": "凶兽成群冲出古林，沿途灵脉与妖城都受冲击。",
+            "who": "天灾",
+            "actorIds": [
+              "world:yaogu"
+            ],
+            "crisisId": "cr_qkrkp0"
+          },
+          {
+            "at": 9,
+            "kind": "rebuild-start",
+            "what": "灾后重建",
+            "why": "灾情稍缓，当地人搭起棚架修补屋舍",
+            "who": "当地人",
+            "actorIds": [
+              "world:yaogu"
+            ]
+          },
+          {
+            "at": 46,
+            "kind": "rebuilt",
+            "what": "重建完成",
+            "why": "灾后众人合力修复屋舍与道路",
+            "who": "当地人",
+            "actorIds": [
+              "world:yaogu"
+            ]
+          },
+          {
+            "at": 88,
+            "kind": "crisis",
+            "what": "妖瘴倒灌",
+            "why": "古林紫雾漫进妖城，弱小的妖族幼崽先病倒。",
+            "who": "天灾",
+            "actorIds": [
+              "world:yaogu"
+            ],
+            "crisisId": "cr_zgvw92"
+          },
+          {
+            "at": 106,
+            "kind": "rebuild-start",
+            "what": "灾后重建",
+            "why": "灾情稍缓，当地人搭起棚架修补屋舍",
+            "who": "当地人",
+            "actorIds": [
+              "world:yaogu"
+            ]
+          }
+        ],
+        "rebuiltAt": 46,
+        "rebuiltBy": "world"
+      },
+      "revisit": {
+        "at": 128,
+        "entries": [
+          {
+            "at": 9,
+            "kind": "rebuild-start",
+            "what": "灾后重建",
+            "why": "灾情稍缓，当地人搭起棚架修补屋舍",
+            "who": "当地人",
+            "actorIds": [
+              "world:yaogu"
+            ]
+          },
+          {
+            "at": 46,
+            "kind": "rebuilt",
+            "what": "重建完成",
+            "why": "灾后众人合力修复屋舍与道路",
+            "who": "当地人",
+            "actorIds": [
+              "world:yaogu"
+            ]
+          },
+          {
+            "at": 88,
+            "kind": "crisis",
+            "what": "妖瘴倒灌",
+            "why": "古林紫雾漫进妖城，弱小的妖族幼崽先病倒。",
+            "who": "天灾",
+            "actorIds": [
+              "world:yaogu"
+            ],
+            "crisisId": "cr_zgvw92"
+          },
+          {
+            "at": 106,
+            "kind": "rebuild-start",
+            "what": "灾后重建",
+            "why": "灾情稍缓，当地人搭起棚架修补屋舍",
+            "who": "当地人",
+            "actorIds": [
+              "world:yaogu"
+            ]
+          }
+        ]
+      },
+      "news": [
+        {
+          "source": "商队",
+          "reliability": 0.6,
+          "title": "封路",
+          "text": "商队传来消息：星墟残界「观星者营地」一带似有封路，道路暂时不通，据说要修上一阵。",
+          "truth": false
+        },
+        {
+          "source": "商队",
+          "reliability": 0.6,
+          "title": "天灾",
+          "text": "商队传来消息：洪荒凶界「补天旧坛」一带似有天灾，当地人正在自救，详情尚未证实。",
+          "truth": false
+        },
+        {
+          "source": "海商口信",
+          "reliability": 0.6,
+          "title": "封路",
+          "text": "海商口信传来消息：深海古殿「潮汐之眼」一带似有封路，道路暂时不通，据说要修上一阵。",
+          "truth": false
+        },
+        {
+          "source": "塔台电波",
+          "reliability": 0.8,
+          "title": "天灾",
+          "text": "塔台电波传来消息：机甲残界「天轨信号塔」一带似有天灾，商路似乎断了，起因尚未查明。",
+          "truth": false
+        }
+      ],
+      "newsCount": 12,
+      "pending": 0,
+      "regions": 67,
+      "outbox": 40,
+      "emittedKeys": 104
+    },
+    "newsFlow": {
+      "outbreak": {
+        "id": "world.crisis:cr_n9n6n8",
+        "month": 126
+      },
+      "pending": {
+        "arriveAt": 127,
+        "at": 126,
+        "source": "驿报",
+        "reliability": 0.82,
+        "text": "驿报传来消息：青冥剑界「青冥剑城」一带似有矛盾激化，商路似乎断了，起因尚未查明。"
+      },
+      "delivered": {
+        "arriveAt": 127,
+        "at": 126,
+        "source": "驿报",
+        "reliability": 0.82,
+        "partial": true
+      },
+      "beforeReveal": false,
+      "localOk": true,
+      "afterReveal": true,
+      "afterText": "驿报传来消息：青冥剑界「青冥剑城」一带似有矛盾激化，商路似乎断了，起因尚未查明。",
+      "remoteOk": true,
+      "stones": 18,
+      "localNews": true
+    },
+    "disaster": {
+      "outbreak": {
+        "id": "world.crisis:cr_193zng1",
+        "month": 126,
+        "locId": "qm_city"
+      },
+      "closedRoute": "cr_qm_yg_work",
+      "helpOk": 4,
+      "A": {
+        "month": 130,
+        "state": "繁荣",
+        "prosperity": 72,
+        "dangerDelta": 0,
+        "rebuiltAt": 130,
+        "rebuiltBy": "player",
+        "history": [
+          {
+            "at": 126,
+            "kind": "crisis",
+            "what": "矛盾激化",
+            "why": "剑炉要取断锋寒铁重铸名剑，守冢剑灵却认定断剑是先祖遗骨，半步不让。",
+            "who": "剑宗剑炉",
+            "actorIds": [
+              "world:qingming"
+            ],
+            "crisisId": "cr_193zng1"
+          },
+          {
+            "at": 126,
+            "kind": "conflict",
+            "what": "替剑炉说话",
+            "why": "劝守冢让出三成废铁，剑炉替守冢重修碑亭。",
+            "who": "你替剑宗剑炉",
+            "actorIds": [
+              "player"
+            ]
+          },
+          {
+            "at": 130,
+            "kind": "rebuild-start",
+            "what": "重建开工",
+            "why": "你与当地人一起清理废墟、搭起棚架",
+            "who": "你与当地人",
+            "actorIds": [
+              "player"
+            ]
+          },
+          {
+            "at": 130,
+            "kind": "rebuilt",
+            "what": "重建完成",
+            "why": "灾后众人合力修复屋舍与道路",
+            "who": "你与当地人",
+            "actorIds": [
+              "player"
+            ]
+          }
+        ],
+        "routeClosed": false,
+        "routeReopenedAt": 130,
+        "rebuiltFact": true,
+        "routeFact": true,
+        "crisisInOutbox": true
+      },
+      "B": {
+        "month": 206,
+        "advanceMs": 120,
+        "outElapsed": 80,
+        "state": "迁居",
+        "prosperity": 77,
+        "dangerDelta": 0,
+        "rebuiltAt": 158,
+        "rebuiltBy": "world",
+        "history": [
+          {
+            "at": 158,
+            "kind": "rebuilt",
+            "what": "重建完成",
+            "why": "灾后众人合力修复屋舍与道路",
+            "who": "当地人",
+            "actorIds": [
+              "world:qingming"
+            ]
+          },
+          {
+            "at": 164,
+            "kind": "prosperity",
+            "what": "市面繁荣",
+            "why": "风调雨顺，本地收成不错",
+            "who": "当地商户与居民",
+            "actorIds": [
+              "world:qingming"
+            ]
+          },
+          {
+            "at": 176,
+            "kind": "migration",
+            "what": "迁出",
+            "why": "青冥剑界「青冥剑城」有人举家迁走，屋舍空了一片",
+            "who": "迁往外地的本地住户",
+            "actorIds": [
+              "world:qingming"
+            ]
+          },
+          {
+            "at": 182,
+            "kind": "migration",
+            "what": "迁出",
+            "why": "青冥剑界「青冥剑城」有人举家迁走，屋舍空了一片",
+            "who": "迁往外地的本地住户",
+            "actorIds": [
+              "world:qingming"
+            ]
+          }
+        ],
+        "routeReopenedAt": 139,
+        "dead": false
+      }
+    },
+    "ui": {
+      "afterWork": {
+        "stones": 61,
+        "lawRes": 1,
+        "month": 302,
+        "toast": "你在「青冥剑城」做了 1 个月「剑炉磨剑」：灵石 +11，青冥剑髓 +1，剑意 +1。",
+        "tab": "life"
+      },
+      "afterLaw": {
+        "level": 1,
+        "month": 303,
+        "toast": "你在青冥剑界修成「借剑意淬器」第 1 级：每级使青冥剑界行路气血损耗 -1（最低 0）；2 级起可走「断锋古路」；亦可作为青冥高危之地的「技艺」通行凭证。 剑炉里的器物发出一声清鸣。 新路线可走：灵泉密道。"
+      },
+      "afterNews": {
+        "hasLocal": true,
+        "month": 304,
+        "toast": "你在「青冥剑城」走街串巷问了 1 个月，听到些本地近况。 街面尚算平静，没有大事。"
+      },
+      "layout": {
+        "docOverflow": false,
+        "rootOverflow": false,
+        "sheetOverflow": false,
+        "btnH": 72,
+        "btnW": 366,
+        "viewport": [
+          390,
+          844
+        ]
+      },
+      "keyboard": {
+        "ok": true,
+        "firstW": "qingming",
+        "firstL": "qm_market",
+        "label": "青冥剑界·未知之地\n相邻迷雾 · 可探索"
+      },
+      "kb1": {
+        "kind": "dest",
+        "w": "jiashi",
+        "l": "js_city"
+      },
+      "kb2": {
+        "kind": "dest",
+        "w": "qingming",
+        "l": "qm_market"
+      },
+      "kbPlanFocus": {
+        "kind": "choice",
+        "offer": "worlds.route",
+        "choice": "journey:qingming:qm_market:fastest"
+      },
+      "beforeKeyAct": {
+        "month": 304,
+        "loc": "qm_city"
+      },
+      "kbAct": {
+        "month": 305,
+        "loc": "qm_market",
+        "world": "qingming",
+        "toast": "你沿「青冥剑城—剑影黑市」行 1 月，抵达「剑影黑市」。 行程终点已到。",
+        "overflow": false
+      },
+      "closed": true
+    },
+    "plannerView": {
+      "plans": 3,
+      "text": true,
+      "hasConditions": true
+    },
+    "midJourney": {
+      "journey": {
+        "idx": 1,
+        "total": 2,
+        "status": "traveling"
+      },
+      "world": "qingming",
+      "loc": "qm_city",
+      "month": 309,
+      "stones": 149,
+      "toast": "你沿「剑武渡」行 2 月，抵达「青冥剑城」（灵石 -10）；气血 -1。 已到中转站「青冥剑城」，下一段是「青妖古道」；可继续、停留、折返或改道。"
+    },
+    "continued": {
+      "world": "yaogu",
+      "loc": "yg_city",
+      "journey": null,
+      "lastJourney": true,
+      "month": 311,
+      "stones": 141,
+      "toast": "你沿「青妖古道」行 2 月，抵达「白鹿妖城」（灵石 -8）；气血 -1、心魔 +1。 行程终点已到。"
+    },
+    "persisted": {
+      "journey": {
+        "idx": 1,
+        "total": 2,
+        "status": "traveling",
+        "target": {
+          "worldId": "yaogu",
+          "locId": "yg_city"
+        }
+      },
+      "world": "qingming",
+      "loc": "qm_city",
+      "month": 309,
+      "choices": [
+        "continue",
+        "stop",
+        "reroute:yaogu:yg_city:fastest",
+        "reroute:yaogu:yg_city:cheapest",
+        "turnback",
+        "abort",
+        "wait"
+      ]
+    }
+  },
+  "metrics": {
+    "graph": {
+      "nodes": 117,
+      "edges": 227,
+      "crossEdges": 33,
+      "worlds": [
+        "qingming",
+        "yaogu",
+        "xingxu",
+        "huangquan",
+        "taichu",
+        "wugou",
+        "jiashi",
+        "mofa",
+        "honghuang",
+        "wudao",
+        "shikong",
+        "haiyang",
+        "xuwang"
+      ],
+      "routeIds": [
+        "ir:qingming:qm_city|qm_market",
+        "ir:qingming:qm_city|qm_spring",
+        "ir:qingming:qm_city|qm_wild",
+        "ir:qingming:qm_sect|qm_wild",
+        "ir:qingming:qm_abyss|qm_sect",
+        "ir:qingming:qm_market|qm_sect",
+        "ir:qingming:qm_battlefield|qm_market",
+        "ir:qingming:qm_forbidden|qm_market",
+        "ir:qingming:qm_abyss|qm_forbidden",
+        "ir:qingming:qm_forbidden|qm_hidden",
+        "ir:qingming:qm_abyss|qm_battlefield",
+        "ir:qingming:qm_abyss|qm_spring",
+        "ir:qingming:qm_battlefield|qm_hidden",
+        "ir:qingming:qm_hidden|qm_spring",
+        "ir:yaogu:yg_city|yg_market",
+        "ir:yaogu:yg_city|yg_spring",
+        "ir:yaogu:yg_city|yg_wild",
+        "ir:yaogu:yg_forbidden|yg_wild",
+        "ir:yaogu:yg_sect|yg_wild",
+        "ir:yaogu:yg_abyss|yg_sect",
+        "ir:yaogu:yg_market|yg_sect",
+        "ir:yaogu:yg_battlefield|yg_market",
+        "ir:yaogu:yg_forbidden|yg_market",
+        "ir:yaogu:yg_abyss|yg_forbidden",
+        "ir:yaogu:yg_forbidden|yg_hidden",
+        "ir:yaogu:yg_abyss|yg_battlefield",
+        "ir:yaogu:yg_abyss|yg_spring",
+        "ir:yaogu:yg_battlefield|yg_hidden",
+        "ir:yaogu:yg_hidden|yg_spring",
+        "ir:xingxu:xx_city|xx_market",
+        "ir:xingxu:xx_city|xx_observatory",
+        "ir:xingxu:xx_city|xx_wild",
+        "ir:xingxu:xx_forbidden|xx_wild",
+        "ir:xingxu:xx_sect|xx_wild",
+        "ir:xingxu:xx_abyss|xx_sect",
+        "ir:xingxu:xx_market|xx_sect",
+        "ir:xingxu:xx_battlefield|xx_market",
+        "ir:xingxu:xx_forbidden|xx_market",
+        "ir:xingxu:xx_abyss|xx_forbidden",
+        "ir:xingxu:xx_forbidden|xx_hidden",
+        "ir:xingxu:xx_abyss|xx_battlefield",
+        "ir:xingxu:xx_abyss|xx_observatory",
+        "ir:xingxu:xx_battlefield|xx_hidden",
+        "ir:xingxu:xx_hidden|xx_observatory",
+        "ir:huangquan:hq_city|hq_ferry",
+        "ir:huangquan:hq_city|hq_market",
+        "ir:huangquan:hq_city|hq_wild",
+        "ir:huangquan:hq_forbidden|hq_wild",
+        "ir:huangquan:hq_sect|hq_wild",
+        "ir:huangquan:hq_abyss|hq_sect",
+        "ir:huangquan:hq_market|hq_sect",
+        "ir:huangquan:hq_battlefield|hq_market",
+        "ir:huangquan:hq_forbidden|hq_market",
+        "ir:huangquan:hq_abyss|hq_forbidden",
+        "ir:huangquan:hq_forbidden|hq_hidden",
+        "ir:huangquan:hq_abyss|hq_battlefield",
+        "ir:huangquan:hq_abyss|hq_ferry",
+        "ir:huangquan:hq_battlefield|hq_hidden",
+        "ir:huangquan:hq_ferry|hq_hidden",
+        "ir:taichu:tc_city|tc_market",
+        "ir:taichu:tc_city|tc_platform",
+        "ir:taichu:tc_city|tc_wild",
+        "ir:taichu:tc_forbidden|tc_wild",
+        "ir:taichu:tc_sect|tc_wild",
+        "ir:taichu:tc_abyss|tc_sect",
+        "ir:taichu:tc_market|tc_sect",
+        "ir:taichu:tc_battlefield|tc_market",
+        "ir:taichu:tc_forbidden|tc_market",
+        "ir:taichu:tc_abyss|tc_forbidden",
+        "ir:taichu:tc_forbidden|tc_hidden",
+        "ir:taichu:tc_abyss|tc_battlefield",
+        "ir:taichu:tc_abyss|tc_platform",
+        "ir:taichu:tc_battlefield|tc_hidden",
+        "ir:taichu:tc_hidden|tc_platform",
+        "ir:wugou:wg_city|wg_market",
+        "ir:wugou:wg_city|wg_pagoda",
+        "ir:wugou:wg_city|wg_wild",
+        "ir:wugou:wg_forbidden|wg_wild",
+        "ir:wugou:wg_sect|wg_wild",
+        "ir:wugou:wg_abyss|wg_sect",
+        "ir:wugou:wg_market|wg_sect",
+        "ir:wugou:wg_battlefield|wg_market",
+        "ir:wugou:wg_forbidden|wg_market",
+        "ir:wugou:wg_abyss|wg_forbidden",
+        "ir:wugou:wg_forbidden|wg_hidden",
+        "ir:wugou:wg_abyss|wg_battlefield",
+        "ir:wugou:wg_abyss|wg_pagoda",
+        "ir:wugou:wg_battlefield|wg_hidden",
+        "ir:wugou:wg_hidden|wg_pagoda",
+        "ir:jiashi:js_city|js_market",
+        "ir:jiashi:js_city|js_tower",
+        "ir:jiashi:js_city|js_wild",
+        "ir:jiashi:js_forbidden|js_wild",
+        "ir:jiashi:js_sect|js_wild",
+        "ir:jiashi:js_abyss|js_sect",
+        "ir:jiashi:js_market|js_sect",
+        "ir:jiashi:js_battlefield|js_market",
+        "ir:jiashi:js_forbidden|js_market",
+        "ir:jiashi:js_abyss|js_forbidden",
+        "ir:jiashi:js_forbidden|js_hidden",
+        "ir:jiashi:js_abyss|js_battlefield",
+        "ir:jiashi:js_abyss|js_tower",
+        "ir:jiashi:js_battlefield|js_hidden",
+        "ir:jiashi:js_hidden|js_tower",
+        "ir:mofa:mf_city|mf_market",
+        "ir:mofa:mf_city|mf_observatory",
+        "ir:mofa:mf_city|mf_wild",
+        "ir:mofa:mf_forbidden|mf_wild",
+        "ir:mofa:mf_sect|mf_wild",
+        "ir:mofa:mf_abyss|mf_sect",
+        "ir:mofa:mf_market|mf_sect",
+        "ir:mofa:mf_battlefield|mf_market",
+        "ir:mofa:mf_forbidden|mf_market",
+        "ir:mofa:mf_abyss|mf_forbidden",
+        "ir:mofa:mf_forbidden|mf_hidden",
+        "ir:mofa:mf_abyss|mf_battlefield",
+        "ir:mofa:mf_abyss|mf_observatory",
+        "ir:mofa:mf_battlefield|mf_hidden",
+        "ir:mofa:mf_hidden|mf_observatory",
+        "ir:honghuang:hh_altar|hh_city",
+        "ir:honghuang:hh_city|hh_market",
+        "ir:honghuang:hh_city|hh_wild",
+        "ir:honghuang:hh_forbidden|hh_wild",
+        "ir:honghuang:hh_sect|hh_wild",
+        "ir:honghuang:hh_abyss|hh_sect",
+        "ir:honghuang:hh_market|hh_sect",
+        "ir:honghuang:hh_battlefield|hh_market",
+        "ir:honghuang:hh_forbidden|hh_market",
+        "ir:honghuang:hh_abyss|hh_forbidden",
+        "ir:honghuang:hh_forbidden|hh_hidden",
+        "ir:honghuang:hh_abyss|hh_altar",
+        "ir:honghuang:hh_abyss|hh_battlefield",
+        "ir:honghuang:hh_battlefield|hh_hidden",
+        "ir:honghuang:hh_altar|hh_hidden",
+        "ir:wudao:wd_arena|wd_city",
+        "ir:wudao:wd_city|wd_market",
+        "ir:wudao:wd_city|wd_wild",
+        "ir:wudao:wd_forbidden|wd_wild",
+        "ir:wudao:wd_sect|wd_wild",
+        "ir:wudao:wd_abyss|wd_sect",
+        "ir:wudao:wd_market|wd_sect",
+        "ir:wudao:wd_battlefield|wd_market",
+        "ir:wudao:wd_forbidden|wd_market",
+        "ir:wudao:wd_abyss|wd_forbidden",
+        "ir:wudao:wd_forbidden|wd_hidden",
+        "ir:wudao:wd_abyss|wd_arena",
+        "ir:wudao:wd_abyss|wd_battlefield",
+        "ir:wudao:wd_battlefield|wd_hidden",
+        "ir:wudao:wd_arena|wd_hidden",
+        "ir:shikong:sk_city|sk_market",
+        "ir:shikong:sk_city|sk_rift",
+        "ir:shikong:sk_city|sk_wild",
+        "ir:shikong:sk_forbidden|sk_wild",
+        "ir:shikong:sk_sect|sk_wild",
+        "ir:shikong:sk_abyss|sk_sect",
+        "ir:shikong:sk_market|sk_sect",
+        "ir:shikong:sk_battlefield|sk_market",
+        "ir:shikong:sk_forbidden|sk_market",
+        "ir:shikong:sk_abyss|sk_forbidden",
+        "ir:shikong:sk_forbidden|sk_hidden",
+        "ir:shikong:sk_abyss|sk_battlefield",
+        "ir:shikong:sk_abyss|sk_rift",
+        "ir:shikong:sk_battlefield|sk_hidden",
+        "ir:shikong:sk_hidden|sk_rift",
+        "ir:haiyang:hy_city|hy_market",
+        "ir:haiyang:hy_city|hy_tide",
+        "ir:haiyang:hy_city|hy_wild",
+        "ir:haiyang:hy_forbidden|hy_wild",
+        "ir:haiyang:hy_sect|hy_wild",
+        "ir:haiyang:hy_abyss|hy_sect",
+        "ir:haiyang:hy_market|hy_sect",
+        "ir:haiyang:hy_battlefield|hy_market",
+        "ir:haiyang:hy_forbidden|hy_market",
+        "ir:haiyang:hy_abyss|hy_forbidden",
+        "ir:haiyang:hy_forbidden|hy_hidden",
+        "ir:haiyang:hy_abyss|hy_battlefield",
+        "ir:haiyang:hy_abyss|hy_tide",
+        "ir:haiyang:hy_battlefield|hy_hidden",
+        "ir:haiyang:hy_hidden|hy_tide",
+        "ir:xuwang:xw_city|xw_lake",
+        "ir:xuwang:xw_city|xw_market",
+        "ir:xuwang:xw_city|xw_wild",
+        "ir:xuwang:xw_forbidden|xw_wild",
+        "ir:xuwang:xw_sect|xw_wild",
+        "ir:xuwang:xw_abyss|xw_sect",
+        "ir:xuwang:xw_market|xw_sect",
+        "ir:xuwang:xw_battlefield|xw_market",
+        "ir:xuwang:xw_forbidden|xw_market",
+        "ir:xuwang:xw_abyss|xw_forbidden",
+        "ir:xuwang:xw_forbidden|xw_hidden",
+        "ir:xuwang:xw_abyss|xw_battlefield",
+        "ir:xuwang:xw_abyss|xw_lake",
+        "ir:xuwang:xw_battlefield|xw_hidden",
+        "ir:xuwang:xw_hidden|xw_lake",
+        "cr_qm_yg",
+        "cr_qm_yg_work",
+        "cr_qm_yg_spring",
+        "cr_qm_wd",
+        "cr_qm_wd_ancient",
+        "cr_qm_js",
+        "cr_qm_js_escort",
+        "cr_yg_hh",
+        "cr_yg_hh_migrate",
+        "cr_yg_wg",
+        "cr_wg_hy",
+        "cr_wg_hy_lotus",
+        "cr_wg_hy_sea",
+        "cr_hy_hq",
+        "cr_hy_hq_tide",
+        "cr_hq_xw",
+        "cr_hq_xw_true",
+        "cr_xw_sk",
+        "cr_xw_sk_anchor",
+        "cr_sk_mf",
+        "cr_sk_mf_contract",
+        "cr_mf_xx",
+        "cr_mf_xx_calibrated",
+        "cr_xx_js",
+        "cr_xx_js_credential",
+        "cr_js_wd",
+        "cr_js_wd_cred",
+        "cr_wd_tc",
+        "cr_wd_tc_decree",
+        "cr_tc_hh",
+        "cr_tc_hh_path",
+        "cr_tc_wg",
+        "cr_tc_wg_sutra"
+      ]
+    },
+    "advance120Ms": 231,
+    "advance80Ms": 120
+  },
+  "screenshots": [
+    "01-birth-start.png",
+    "04-route-planner.png",
+    "05-journey-stop.png",
+    "06-journey-reloaded.png",
+    "07-revisit-history.png",
+    "08-crisis-intervene.png",
+    "09-crisis-observe.png",
+    "03-travel-map.png",
+    "12-law-conflict.png",
+    "11-news-tab.png",
+    "10-keyboard-list.png"
+  ],
+  "errors": [],
+  "externalRequests": []
+}

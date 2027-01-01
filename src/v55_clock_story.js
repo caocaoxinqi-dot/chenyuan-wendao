@@ -798,6 +798,85 @@ function nextChildhood(s, fromId, months){
   return [];
 }
 
+function isFreeLife(s){
+  try {
+    if(s && s.v10Story && typeof s.v10Story === 'object' && s.v10Story.mode) return s.v10Story.mode === 'free';
+    if(s && s.__open03Mode) return s.__open03Mode === 'free';
+    return false;
+  } catch(_){ return false; }
+}
+function legacyMode(s){ return !isFreeLife(s); }
+function autoQueueRow(s, row){
+  if(!row) return false;
+  const meta = row.meta || {};
+  if(row.eventId === 'v55_birth' || meta.forced) return true;
+  if(row.eventId === 'v10_story_event' && meta.v10Kind === 'butterfly') return true;
+  if(row.eventId === 'v55_causal_echo' && meta.causalKey) return true;
+  const v = s && s.v10Story && typeof s.v10Story === 'object' ? s.v10Story : null;
+  if(v && v.mode === 'legacy'){
+    if(v.saga && (v.saga.status === 'active' || v.saga.status === 'unbound')) return true;
+    if(v.saga && v.saga.status === 'done' && row.eventId === 'v10_story_event') return true;
+    return false;
+  }
+  if(v && v.mode === 'free') return false;
+  if(s && s.__open03Mode === 'free') return false;
+  return true;
+}
+function allowQueuedInFree(s, spec){
+  if(!spec) return false;
+  const meta = spec.meta || {};
+  if(spec.eventId === 'v55_birth') return true;
+  if(meta.forced) return true;
+  if(spec.eventId === 'v10_story_event' && meta.v10Kind === 'butterfly') return true;
+  return false;
+}
+function routeSchedule(s, spec){
+  if(!spec || !spec.eventId || !EVENTS[spec.eventId]) return { mode:'drop', row:null };
+  const v = s && s.v10Story && typeof s.v10Story === 'object' ? s.v10Story : null;
+  const free = v ? v.mode === 'free' : (s && s.__open03Mode === 'free');
+  const meta = spec.meta || {};
+  const dropInFree = String(spec.eventId).indexOf('v6_early_') === 0 || spec.eventId === 'v7_plot_event' || spec.eventId === 'v8_bond_echo';
+  if(free && !meta.forced && spec.eventId !== 'v55_birth' && !(spec.eventId === 'v10_story_event' && meta.v10Kind === 'butterfly') && !(spec.eventId === 'v55_causal_echo' && meta.causalKey) && dropInFree) return { mode:'drop', row:null };
+  return autoQueueRow(s, {eventId:spec.eventId, meta:meta}) ? { mode:'queue', row:null } : { mode:'offer', row:null };
+}
+function offeredKeyOf(row){
+  if(!row) return '';
+  const meta = row.meta || {};
+  if(meta.causalKey) return row.eventId + ':' + meta.causalKey;
+  if(meta.v10Kind === 'saga') return 'v10saga:' + (meta.sagaId||'') + ':' + (meta.stageId||'');
+  if(meta.v10Kind === 'event') return 'v10event:' + (meta.eventId||'') + ':' + (meta.v10EventId||'');
+  return row.eventId + ':' + (row.id || '');
+}
+function deferRow(s, row, now){
+  if(!row) return null;
+  const st = ensureStory(s);
+  const dv = s && s.v10Story && typeof s.v10Story === 'object' ? s.v10Story : null;
+  const dfree = dv ? dv.mode === 'free' : (s && s.__open03Mode === 'free');
+  const dmeta = row.meta || {};
+  if(dfree && !dmeta.forced && (String(row.eventId).indexOf('v6_early_') === 0 || row.eventId === 'v7_plot_event' || row.eventId === 'v8_bond_echo' || row.eventId === 'v55_causal_echo' || row.eventId === 'v55_old_acquaintance')) return null;
+  const ev = EVENTS[row.eventId];
+  const meta = row.meta || {};
+  if(ev && st.seen[seenKey(ev, meta)]) return null;
+  const key = offeredKeyOf(row);
+  const existing = st.offered.find(o => o && o.key === key);
+  if(existing) return existing;
+  const item = {
+    id: row.id || key, key, eventId: row.eventId,
+    atMonth: row.atMonth || now, meta: JSON.parse(JSON.stringify(meta || {})),
+    createdAt: row.createdAt || now, offeredAt: now
+  };
+  st.offered.push(item);
+  if(st.offered.length > 24) st.offered = st.offered.slice(-24);
+  return item;
+}
+function forceOffer(s, spec){
+  spec = spec || {};
+  if(!spec.eventId || !EVENTS[spec.eventId]) return null;
+  const st = ensureStory(s);
+  const atMonth = Math.max(s.worldMonths || 1, Math.round(Number(spec.atMonth) || ((s.worldMonths||1) + Math.max(0, Number(spec.inMonths)||0))));
+  const key = spec.key || (spec.eventId + '@' + atMonth);
+  return deferRow(s, { id:key, eventId:spec.eventId, atMonth, meta:spec.meta || {}, createdAt:s.worldMonths || 1 }, s.worldMonths || 1);
+}
 function ensureStory(s){
   if(!s.v55Story || typeof s.v55Story !== 'object') s.v55Story = {};
   const st = s.v55Story;
@@ -806,6 +885,7 @@ function ensureStory(s){
   if(!st.fired || typeof st.fired !== 'object') st.fired = {};
   if(!Array.isArray(st.scheduled)) st.scheduled = [];
   if(!Array.isArray(st.pending)) st.pending = [];
+  if(!Array.isArray(st.offered)) st.offered = [];
   if(!Array.isArray(st.echoes)) st.echoes = [];
   if(!st.causal || typeof st.causal !== 'object') st.causal = {};
   if(!st.echoed || typeof st.echoed !== 'object') st.echoed = {};
@@ -834,6 +914,9 @@ function schedule(s, spec){
   if(!spec.eventId || !EVENTS[spec.eventId]) return null;
   const atMonth = Math.max(s.worldMonths || 1, Math.round(Number(spec.atMonth) || ((s.worldMonths||1) + Math.max(0, Number(spec.inMonths)||0))));
   const key = spec.key || (spec.eventId + '@' + atMonth);
+  const route = routeSchedule(s, spec);
+  if(route.mode === 'drop') return null;
+  if(route.mode === 'offer') return deferRow(s, {id:key,eventId:spec.eventId,atMonth,meta:spec.meta||{},createdAt:s.worldMonths||1}, s.worldMonths || 1);
   if(st.fired[key]) return null;
   if(st.scheduled.some(x => x.id === key && !x.fired)) return null;
   const row = {id:key,eventId:spec.eventId,atMonth,meta:spec.meta||{},createdAt:s.worldMonths||1};
@@ -857,6 +940,8 @@ function chooseFutureEvent(s, atAge, atMonth){
 }
 function ensureFuture(s, delay){
   const st = ensureStory(s);
+  if(isFreeLife(s)) return null;
+  if(s && s.v10Story && s.v10Story.mode === 'legacy' && s.v10Story.saga && s.v10Story.saga.status === 'paused') return null;
   if((s.ageMonths||0) < 72){
     if(st.scheduled.some(x => !x.fired) || st.pending.length) return null;
     const rows = nextChildhood(s, '', 0);
@@ -873,12 +958,27 @@ function ensureFuture(s, delay){
 function tick(s, month, ctx){
   const st = ensureStory(s);
   const now = Math.max(1, Math.round(Number(month) || s.worldMonths || 1));
+  const freeLifeTick = isFreeLife(s);
+  if(freeLifeTick && st.pending.length){
+    st.pending = st.pending.filter(id => {
+      const row = st.scheduled.find(x => x.id === id);
+      return !!(row && allowQueuedInFree(s, row));
+    });
+  }
   try { if(window.V57Saga){ V57Saga.ensure(s); V57Saga.arm(s, now); } } catch(_){}
   const due = st.scheduled.filter(x => !x.fired && x.atMonth <= now).sort((a,b)=>a.atMonth-b.atMonth || String(a.id).localeCompare(String(b.id)));
   for(const row of due){
+    const ev = EVENTS[row.eventId];
+    const queuedOk = freeLifeTick ? allowQueuedInFree(s, row) : autoQueueRow(s, row);
+    if(!queuedOk){
+      row.fired = now;
+      st.fired[row.id] = now;
+      if(ev && eventAvailable(s, ev, row.meta)) deferRow(s, row, now);
+      st.echoes.unshift({id:row.id,eventId:row.eventId,month:now,status:'offered',title:ev?ev.title:'旧事'});
+      continue;
+    }
     row.fired = now;
     st.fired[row.id] = now;
-    const ev = EVENTS[row.eventId];
     if(!ev || !eventAvailable(s,ev,row.meta)){
       st.echoes.unshift({id:row.id,eventId:row.eventId,month:now,status:'skipped',title:ev?ev.title:'未成之事'});
       continue;
@@ -916,6 +1016,8 @@ function nextScene(s){
 }
 function waitNext(s){
   const st = ensureStory(s);
+  if(isFreeLife(s)) return 0;
+  if(s && s.v10Story && s.v10Story.mode === 'legacy' && s.v10Story.saga && s.v10Story.saga.status === 'paused') return 0;
   let total = 0;
   for(let guard = 0; guard < 24 && !st.pending.length && !s.mortalDead && (s.ageMonths||0) < 72; guard++){
     const now = s.worldMonths || 1;
@@ -1043,7 +1145,7 @@ function resetLife(s, opts){
   s.v55Tabs = {mingtu:{at:s.worldMonths||1,age:Math.floor((s.ageMonths||0)/12),via:'命途本卷'}};
   s.v55Story = {
     version:1, startedAt:s.worldMonths||1, ageStart:opts.age||0,
-    seen:{}, fired:{}, scheduled:[], pending:[], echoes:[], causal:{},
+    seen:{}, fired:{}, scheduled:[], pending:[], offered:[], echoes:[], causal:{},
     seq:0, origin:null, lastCausal:null, reincarnated:!!opts.reincarnated
   };
   const hasV6Life = !!(window.V6Origin && window.V6Origin.hasLife && window.V6Origin.hasLife(s));
@@ -1267,6 +1369,8 @@ const V55Story = {
   version:'7.0.0',
   EVENTS, FAMILIES,
   ensureStory, generateOrigin, resetLife, startLife, schedule, tick, nextScene, waitNext, resolveChoice, buildScene,
+  routeSchedule, deferRow, forceOffer, isFreeLife, legacyMode, autoQueueRow,
+  offered(s){ return ensureStory(s).offered; },
   nextChildhood,
   ctxOf, contextOk,
   causal, setCausal, eventAvailable, eventAvailableAt, chooseFutureEvent,
@@ -1304,8 +1408,7 @@ if(window.V5Story && typeof oldSmart === 'function'){
   window.V5Story.pickSmartContinuation = function(s){
     const scheduled = nextScene(s);
     if(scheduled) return scheduled;
-    if(s && s.v55Story && (s.realm||0) < 9 && (s.ageMonths||0) < 72) return null;
-    return oldSmart.apply(this, arguments);
+    return null;
   };
 }
 })();

@@ -11,7 +11,7 @@ const rep = makeReporter('open-10');
 const evidence = {
   line: '10', version: '10.0.0', baseline: 'b46980eddf0d47f183e3c4bd6200b5acc3097326',
   startedAt: new Date().toISOString(), checks: {}, notes: [
-    '02 号线从未到件（无 open/02 分支、worktree、补丁或证据），本文件不替 02 号线背书；200 项成就数字只说明 V10Core 旧成就表仍完好。'
+    '02 号线已合入（open/02 提交 77114d4、2ed97b4）：200 项成就按真实行为语义验收，CYOpen.honors 为只读记录域；本文件补充 02 与公共层/08 的联调断言，详细核对表见 docs/open/02-audit.json。'
   ]
 };
 const game = await openGame({ viewport: { width: 390, height: 844 } });
@@ -37,6 +37,34 @@ try {
   rep.assert(fresh.ageMonths === 0 && fresh.worldMonths === 1, '新档从 0 岁、第 1 月起步', fresh);
   rep.assert(!/xian_di|life_|saga_/.test(fresh.sceneId) && /v55_|birth|出生/.test(fresh.sceneId + ' ' + fresh.sceneTag), '首屏是 0 岁出生场景，不是任何旧人生剧本的强制开场', fresh.sceneId);
   evidence.checks.fresh = fresh;
+
+  const freshHonors = await page.evaluate(() => {
+    const s = state;
+    const H = window.CYOpen && window.CYOpen.honors;
+    if(!H) return { missing: true };
+    const v = H.view(s);
+    const unlocked = v.items.filter(x => x.unlocked).map(x => x.id).sort();
+    const audit = H.audit();
+    const kinds = {};
+    audit.forEach(a => { kinds[a.kind] = (kinds[a.kind] || 0) + 1; });
+    const hiddenLocked = v.items.filter(x => x.hidden && !x.unlocked);
+    const before = JSON.stringify(s.v10Core && s.v10Core.achievements || {});
+    H.view(s);
+    const unchanged = JSON.stringify(s.v10Core && s.v10Core.achievements || {}) === before;
+    return {
+      total: v.total, unlocked, unlockedCount: v.unlocked, hiddenLocked: v.hiddenLocked,
+      masked: hiddenLocked.length === 20 && hiddenLocked.every(x => x.title === '？？？' && !('condition' in x) && !('threshold' in x) && !('value' in x)),
+      auditCount: audit.length, kinds,
+      fieldsOk: audit.every(a => a.id && a.kind && a.logic && a.condition && a.measureKey && a.verify && typeof a.threshold === 'number'),
+      offersEmpty: H.offers(s).length === 0,
+      actRefused: H.act(s, 'craft_01', 'x').ok === false,
+      readOnly: unchanged
+    };
+  });
+  rep.assert(freshHonors.missing !== true && freshHonors.total === 200 && freshHonors.auditCount === 200 && freshHonors.kinds.identity === 3 && freshHonors.kinds.behavior === 13 && freshHonors.kinds.cumulative === 164 && freshHonors.kinds.hidden === 20 && freshHonors.fieldsOk, '02 成就核对表 200 项（identity 3 / behavior 13 / cumulative 164 / hidden 20），每项带可审核字段', freshHonors.kinds);
+  rep.assert(Array.isArray(freshHonors.unlocked) && freshHonors.unlocked.length >= 4 && freshHonors.unlocked.length <= 5 && freshHonors.unlocked.every(id => ['life_01', 'cultivation_01', 'wealth_01', 'legacy_01', 'wealth_02'].includes(id)), '新档只按真实出生解锁 4—5 项成就，无百艺/战斗/探索/故事/宗门假解锁', freshHonors.unlocked);
+  rep.assert(freshHonors.masked === true && freshHonors.offersEmpty === true && freshHonors.actRefused === true && freshHonors.readOnly === true, 'CYOpen.honors 只读：隐藏未解锁项打码、offers 为空、act 拒绝、view 不改存档', freshHonors);
+  evidence.checks.freshHonors = freshHonors;
 
   /* ==================== 2. 真实 DOM：常用操作 → 玩法总览 → 五个真实入口 ==================== */
   await page.locator('[data-v10ui="overview"]').first().click();
@@ -154,8 +182,12 @@ try {
     const contentList = window.CYOpen && CYOpen.content && CYOpen.content.list ? CYOpen.content.list(s, { limit: 2000 }) : [];
     const sample = contentList[0] || {};
     const sampleRender = sample && window.CYOpen.content.render ? window.CYOpen.content.render(s, sample.id, {}) : null;
+    const H = window.CYOpen && CYOpen.honors;
+    const hv = H && H.view ? H.view(s) : null;
+    const honorsOk = !!(hv && hv.total === ach.length && hv.unlocked === unlockedKeys.length && hv.groups.length === 10 && Array.isArray(hv.audit) && hv.audit.length === 200);
     return {
       achCount: ach.length, achGroups: groupCount, flagsMatch, unlockedNow: unlockedKeys.length,
+      honorsOk, honorsUnlocked: hv ? hv.unlocked : -1,
       lives: lives.length, sagas: sagas.length, stages: stages.length, uniqueStages, legacyMapped,
       events: events.length,
       livesUnique: new Set(lives.map(x => x.id)).size, sagasUnique: new Set(sagas.map(x => x.id)).size, eventsUnique: new Set(events.map(x => x.id)).size,
@@ -165,7 +197,7 @@ try {
       renderOk: !!(sampleRender && sampleRender.title && Array.isArray(sampleRender.choices))
     };
   });
-  rep.assert(mapping.achCount === 200 && Object.keys(mapping.achGroups).length === 10 && mapping.flagsMatch, 'V10Core 旧成就表 200 项、10 组、解锁标记与存档一致（仅为旧表完好，不代表 02 号线交付）', mapping.achGroups);
+  rep.assert(mapping.achCount === 200 && Object.keys(mapping.achGroups).length === 10 && mapping.flagsMatch && mapping.honorsOk, 'V10Core 成就 200 项、10 组、解锁标记与存档一致，且与 CYOpen.honors.view 同一判定', mapping.achGroups);
   rep.assert(mapping.lives === 24 && mapping.livesUnique === 24 && mapping.sagas === 32 && mapping.sagasUnique === 32 && mapping.everySaga7, '24 种出身（唯一 id）、32 条线（唯一 id），每条线 7 幕', { lives: mapping.lives, sagas: mapping.sagas });
   rep.assert(mapping.stages === 224 && mapping.uniqueStages === 224, '32 线 × 7 幕 = 224 幕，幕 id 全局唯一', { stages: mapping.stages, unique: mapping.uniqueStages });
   rep.assert(mapping.events === 84 && mapping.eventsUnique === 84, '84 个独立事件 id 唯一', { events: mapping.events, unique: mapping.eventsUnique });
@@ -199,6 +231,36 @@ try {
   rep.assert(cross.blk1.handled === true && cross.blk2.duplicate === true && cross.econViewOk, '05 封关事实进入 08：首次 handled、重复 duplicate，行情仍可读', { blk1: cross.blk1, blk2: cross.blk2, wid: cross.wid });
   rep.assert(cross.settle1 === true && cross.settle2 === false, '01 结算事实消费幂等：同一 id 第一次 true、第二次 false', { settle1: cross.settle1, settle2: cross.settle2 });
   evidence.checks.crossFacts = cross;
+
+  const honorsWire = await page.evaluate(() => {
+    const s = state;
+    const H = window.CYOpen && window.CYOpen.honors;
+    if(!H) return { missing: true };
+    const month = (s.worldMonths || 1) + 1;
+    if(!s.v10Open08 || typeof s.v10Open08 !== 'object') s.v10Open08 = { outbox: [], outboxIds: {} };
+    if(!Array.isArray(s.v10Open08.outbox)) s.v10Open08.outbox = [];
+    const fact = {
+      id: 'open10:economy.crafted:1', type: 'economy.crafted', month, worldId: 'qingming', actorIds: ['player'], source: 'economy',
+      data: { kind: 'brew', id: 'open10_pill', uid: 'open10_pill', name: '验收丹', count: 2, quality: 'fine', qualityName: '中品', seq: 9901, at: month, xp: 3 }
+    };
+    s.v10Open08.outbox.unshift(fact);
+    const before = H.facts(s).length;
+    V10Wire.tickAll(s, month);
+    const after1 = H.facts(s).filter(f => f.id === fact.id);
+    const seq1 = s.v10Open02 && s.v10Open02.honors ? s.v10Open02.honors.seq : -1;
+    V10Wire.tickAll(s, month + 1);
+    const after2 = H.facts(s).filter(f => f.id === fact.id);
+    const seq2 = s.v10Open02 && s.v10Open02.honors ? s.v10Open02.honors.seq : -1;
+    const craft = V10Core.achievementList(s, { all: true }).find(x => x.id === 'craft_05');
+    return {
+      before, after1: after1.length, after2: after2.length, seq1, seq2,
+      count: after1[0] && after1[0].data ? after1[0].data.count : 0,
+      craft05: craft ? craft.value : -1,
+      consumedOk: after1.length === 1 && after2.length === 1 && seq1 === seq2 && seq1 >= 0
+    };
+  });
+  rep.assert(honorsWire.missing !== true && honorsWire.consumedOk === true && honorsWire.count === 2 && honorsWire.craft05 >= 2, '08 economy.crafted 经 V10Wire.tickAll 幂等进入 02 honors 账本：data.count 批量计入、重复 tick 不再消费', honorsWire);
+  evidence.checks.honorsWire = honorsWire;
 
   /* ==================== 7. 迁移/重复加载幂等 + 同月重复 tick 不重复结算 ==================== */
   const idem = await page.evaluate(() => {

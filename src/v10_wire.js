@@ -81,6 +81,23 @@ function ensureAll(s){
   }
   return s;
 }
+function syncOpenHonorFacts(s){
+  const cy = window.CYOpen;
+  const honors = cy && cy.honors;
+  if(!s || !honors || typeof honors.consume !== 'function') return 0;
+  const o8 = s.v10Open08;
+  const outbox = o8 && Array.isArray(o8.outbox) ? o8.outbox : [];
+  let handled = 0;
+  for(let i = 0; i < outbox.length; i++){
+    const f = outbox[i];
+    if(!f || f.type !== 'economy.crafted' || !f.id) continue;
+    try {
+      const r = honors.consume(s, f);
+      if(r && r.handled && !r.duplicate) handled++;
+    } catch(_){ void 0; }
+  }
+  return handled;
+}
 function tickAll(s, month){
   s = stateNow(s);
   if(!s || !s.created) return 0;
@@ -101,6 +118,7 @@ function tickAll(s, month){
     const p6 = window.CYOpen && window.CYOpen.people;
     if(p6 && typeof p6.tick === 'function') changed += Number(p6.tick(s, target)) || 0;
   } catch(err){ C.pushError(s, err, 'open06-tick'); }
+  try { syncOpenHonorFacts(s); } catch(err){ C.pushError(s, err, 'open02-facts'); }
   if(changed >= 0){
     c.ticks.lastMonth = target;
     c.ticks.count++;

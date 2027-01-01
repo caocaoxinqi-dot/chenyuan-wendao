@@ -310,6 +310,147 @@ function goalBarHtml(){
   const lifeTxt = eternal ? '寿元自在' : (state.realm||0) >= 9 ? ('纪元劫期 ' + Math.round(rem) + ' 年') : ('余寿 ' + (Math.round(rem*10)/10) + ' 年');
   return '<button type="button" class="v53-goal-bar" data-v4="openGoalDrawer" aria-label="查看四时历法与山河历览"><span class="v53-goal-left">' + E(label) + '</span><span class="v53-goal-right">' + E(lifeTxt + ' · ' + right) + '</span></button>';
 }
+function cy01Vm(res){
+  try {
+    if(window.CYOpen && window.CYOpen.settlement && typeof window.CYOpen.settlement.viewOfResult === 'function'){
+      const vm = window.CYOpen.settlement.viewOfResult(res);
+      if(vm) return vm;
+    }
+  } catch(_){}
+  const raw = Array.isArray(res.gains) ? res.gains : [];
+  const gains = [], costs = [];
+  raw.forEach(g => {
+    const t = String(g || '');
+    if(!t) return;
+    if(/^(代价|失去|失：|心魔\s*\+|气血\s*-|灵石\s*-|寿元\s*-)/.test(t)) costs.push(t); else gains.push(t);
+  });
+  return {
+    version:0, legacy:true, title:res.title||'', choice:res.choice||'',
+    summary:'历时 ' + (res.months||0) + ' 月' + (gains.length ? ' · 当时所得 ' + gains.join('、') : '') + (costs.length ? ' · 当时代价 ' + costs.join('、') : ''),
+    gains, costs, direct:{ entries:[], gains:[], costs:[] }, period:{ entries:[], gains:[], costs:[] },
+    penalties:[], months:res.months||0, elapsedMonths:res.months||0, requestedMonths:res.months||0,
+    ageMonthsDelta:0, unlockedNow:res.unlockedNow||[], offers:res.offers||[], commitments:res.commitments||[], dangers:res.dangers||[],
+    nextId:res.nextId||null, passAway:!!res.passAway, death:!!res.passAway, toBreakBtn:!!res.toBreakBtn
+  };
+}
+function cy01EntryText(e){
+  if(!e) return '';
+  if(e.text) return String(e.text);
+  if(e.label && e.delta !== undefined){
+    const d = Number(e.delta) || 0;
+    if(e.key === 'ageMonths') return d > 0 ? '寿元 -' + Math.abs(d) + ' 月' : '寿元 +' + Math.abs(d) + ' 月';
+    return String(e.label) + ' ' + (d > 0 ? '+' : '') + d + (e.unit ? ' ' + e.unit : '');
+  }
+  return String(e.label || e.key || '');
+}
+function cy01LedgerRow(e){
+  const cls = e && e.kind === 'cost' ? 'cost' : (e && e.kind === 'gain' ? 'gain' : '');
+  return '<div class="cy01-ledger-row"><span>' + E(e && e.label ? e.label : '变动') + '</span><span class="' + cls + '">' + E(cy01EntryText(e)) + '</span></div>';
+}
+function cy01PenaltyRow(p){
+  const parts = [];
+  const a = p.actual || {};
+  const req = p.requested || {};
+  if(Number(a.stones || 0) > 0 || Number(req.stones || 0) > 0) parts.push('灵石 -' + Number(a.stones || 0) + (Number(req.stones || 0) > Number(a.stones || 0) ? '（应扣 ' + Number(req.stones || 0) + '，余额不足）' : ''));
+  if(Number(a.heart || 0) > 0 || Number(req.heart || 0) > 0) parts.push('心魔 +' + Number(a.heart || 0));
+  if(Number(a.rep || 0) !== 0 || Number(req.rep || 0) !== 0) parts.push('声望 ' + (Number(a.rep || 0) > 0 ? '+' : '') + Number(a.rep || 0));
+  return '<div class="cy01-ledger-row"><span>' + E((p.action === 'abandoned' || p.action === 'abandon' ? '放弃已接委托' : '已接委托超时') + ' · ' + (p.title || '未名之约')) + '</span><span class="cost">' + E(parts.join(' · ') || '无资源可扣') + '</span></div>';
+}
+function cy01GainTexts(vm, res){
+  const out = [];
+  const push = t => { const s = String(t || '').trim(); if(s && !out.includes(s)) out.push(s); };
+  const narrative = Array.isArray(res && res.narrativeGains) ? res.narrativeGains : [];
+  narrative.forEach(g => { const t = String(g || ''); if(t && !/^(代价|失去|失：|心魔\s*\+|气血\s*-|灵石\s*-|寿元\s*-)/.test(t)) push(t); });
+  const directGains = (vm.direct && Array.isArray(vm.direct.gains)) ? vm.direct.gains : [];
+  directGains.forEach(e => push(cy01EntryText(e)));
+  if(!directGains.length && Array.isArray(vm.gains)) vm.gains.forEach(g => push(g));
+  return out;
+}
+function cy01CostTexts(vm, res){
+  const out = [];
+  const push = t => { const s = String(t || '').trim(); if(s && !out.includes(s)) out.push(s); };
+  const narrative = Array.isArray(res && res.narrativeGains) ? res.narrativeGains : [];
+  narrative.forEach(g => { const t = String(g || ''); if(/^(代价|失去|失：|心魔\s*\+|气血\s*-|灵石\s*-|寿元\s*-)/.test(t)) push(t); });
+  const directCosts = (vm.direct && Array.isArray(vm.direct.costs)) ? vm.direct.costs : [];
+  directCosts.forEach(e => push(cy01EntryText(e)));
+  if(!directCosts.length && Array.isArray(vm.costs)) vm.costs.forEach(g => push(g));
+  const penalties = Array.isArray(vm.penalties) ? vm.penalties : [];
+  penalties.forEach(p => push(p.text || ('承诺违约 · ' + (p.title || '未名之约'))));
+  return out;
+}
+function cy01SummaryHtml(vm, res){
+  const months = Number(vm.legacy ? ((vm.months !== undefined ? vm.months : (res && res.months)) || 0) : (vm.elapsedMonths !== undefined ? vm.elapsedMonths : (vm.months || 0)));
+  const dur = months > 0 ? choiceMonthsText(months) : '事发即落';
+  const gains = cy01GainTexts(vm, res);
+  const costs = cy01CostTexts(vm, res);
+  const place = nextPlaceText(res) || nextPlaceText({ nextId:vm.nextId });
+  const line = (k, v) => '<div class="v4-result-line"><span class="k">' + k + '</span><span class="v">' + E(v) + '</span></div>';
+  return '<section class="v6-change-box v4-result-summary cy01-summary" data-cy01-summary="1" aria-label="结算摘要">' +
+    '<span class="v6-change-label cy01-summary-label">结算摘要</span>' +
+    line('所做', (res && res.choice) || vm.choice || (res && res.title) || vm.title || '') +
+    line('历时', dur) +
+    line('所得', gains.length ? gains.join('、') : '岁月无声，此行无外物落袋') +
+    (costs.length ? line('代价', costs.join('、')) : '') +
+    (place ? line('新去处', place) : '') +
+  '</section>';
+}
+function cy01AftermathHtml(vm, res){
+  const blocks = [];
+  const dangers = Array.isArray(vm.dangers) ? vm.dangers : [];
+  if(dangers.length){
+    blocks.push('<div class="cy01-block warn" data-cy01-danger="1"><div class="cy01-block-head"><span>当前危险</span></div>' + dangers.map(d => '<div class="cy01-danger">' + E(d.text || '') + '</div>').join('') + '</div>');
+  }
+  const unlocked = Array.isArray(vm.unlockedNow) ? vm.unlockedNow : [];
+  if(unlocked.length){
+    const cards = unlocked.map(u => '<div class="v4-unlock-card" data-feature-unlock="' + E(u.id) + '" style="padding:9px 11px;margin:6px 0"><div class="v4-unlock-head">人间缘起 · 首次触及</div><div class="v4-unlock-name" style="font-size:15px">' + E(u.name) + '</div><div class="v4-tiny muted" style="margin-top:2px;line-height:1.5">缘起：' + E(u.via || '命途经历') + '</div><button class="btn block" style="margin-top:5px;min-height:34px;font-size:12px;background:#fffaf0!important;border-color:#d9b76d!important;color:#6d4c12!important" data-v4="openFeature" data-fid="' + E(u.id) + '">前往体验 ›</button></div>').join('');
+    blocks.push('<div class="cy01-block" data-cy01-unlocks="1"><div class="cy01-block-head"><span>解锁</span><span>' + unlocked.length + ' 项</span></div>' + cards + '</div>');
+  }
+  const offers = Array.isArray(vm.offers) ? vm.offers : (Array.isArray(res.offers) ? res.offers : []);
+  if(offers.length){
+    const html = offers.map(o => {
+      const oid = 'chain:' + (o.id || '');
+      const title = o.title || '未名之约';
+      const reward = o.rewardHint || '事件链收束奖励';
+      const risk = o.riskText || (o.terms ? ('接受后超时：灵石 -' + (o.terms.expired && o.terms.expired.stones || 15)) : '接受后逾期或放弃将按约定扣款');
+      const due = o.dueAt ? ('第 ' + o.dueAt + ' 月到期 · 还剩 ' + Math.max(0, Number(o.monthsLeft !== undefined ? o.monthsLeft : (o.dueAt - (state.worldMonths || 1)))) + ' 月') : '';
+      return '<div class="cy01-offer" data-cy01-offer="' + E(o.id || '') + '">' +
+        '<div class="cy01-offer-title">' + E(title) + '</div>' +
+        '<div class="cy01-offer-meta">世界递来的机缘 · 尚未接受（不扣任何资源）' + (due ? ' · ' + E(due) : '') + '<br>若接受可得：' + E(reward) + '</div>' +
+        '<div class="cy01-offer-risk">' + E(risk) + '</div>' +
+        '<div class="cy01-offer-actions">' +
+          '<button type="button" class="cy01-btn primary" data-cyoffer="accept" data-id="' + E(oid) + '">接受这条线（已知期限与风险）</button>' +
+          '<button type="button" class="cy01-btn" data-cyoffer="decline" data-id="' + E(oid) + '">暂不理会（不扣资源）</button>' +
+        '</div></div>';
+    }).join('');
+    blocks.push('<div class="cy01-block" data-cy01-offers="1"><div class="cy01-block-head"><span>新的世界机缘</span><span>未接受前不扣款</span></div>' + html + '</div>');
+  }
+  const commitments = Array.isArray(vm.commitments) ? vm.commitments : [];
+  if(commitments.length){
+    const html = commitments.map(c => '<div class="cy01-offer"><div class="cy01-offer-title">' + E(c.title || '已接委托') + '</div><div class="cy01-offer-meta">第 ' + Number(c.dueAt || 0) + ' 月到期 · 还剩 ' + Math.max(0, Number(c.monthsLeft || 0)) + ' 月</div><div class="cy01-offer-risk">' + E(c.riskText || '逾期将按约定扣款') + '</div></div>').join('');
+    blocks.push('<div class="cy01-block" data-cy01-commitments="1"><div class="cy01-block-head"><span>已接承诺</span><span>' + commitments.length + ' 条</span></div>' + html + '</div>');
+  }
+  return blocks.length ? '<div class="cy01-aftermath">' + blocks.join('') + '</div>' : '';
+}
+function cy01LedgerHtml(vm){
+  const rows = [];
+  const timeText = vm.legacy ? ('旧版记录 · 记载历时 ' + Number(vm.months || 0) + ' 月') : (vm.passAway ? '此生落幕（未跨月）' : '实际流逝 ' + Number(vm.elapsedMonths || 0) + ' 月' + (Number(vm.requestedMonths || 0) !== Number(vm.elapsedMonths || 0) ? '（原定 ' + Number(vm.requestedMonths || 0) + ' 月）' : '')) + (Number(vm.ageMonthsDelta || 0) ? ' · 月龄变化 ' + Number(vm.ageMonthsDelta) + ' 月' : '');
+  rows.push('<div class="cy01-ledger-group"><b>时间</b><div class="cy01-ledger-row"><span>岁月结算</span><span>' + E(timeText) + '</span></div></div>');
+  const directGains = (vm.direct && vm.direct.gains) || [];
+  const directCosts = (vm.direct && vm.direct.costs) || [];
+  if(directGains.length) rows.push('<div class="cy01-ledger-group"><b>直接收益</b>' + directGains.map(cy01LedgerRow).join('') + '</div>');
+  if(directCosts.length) rows.push('<div class="cy01-ledger-group"><b>明确代价</b>' + directCosts.map(cy01LedgerRow).join('') + '</div>');
+  const penalties = Array.isArray(vm.penalties) ? vm.penalties : [];
+  if(penalties.length) rows.push('<div class="cy01-ledger-group"><b>承诺违约扣款</b>' + penalties.map(cy01PenaltyRow).join('') + '</div>');
+  const periodGains = (vm.period && vm.period.gains) || [];
+  const periodCosts = (vm.period && vm.period.costs) || [];
+  if(periodGains.length || periodCosts.length) rows.push('<div class="cy01-ledger-group"><b>同期世界变化</b>' + periodGains.concat(periodCosts).map(cy01LedgerRow).join('') + '</div>');
+  if(!directGains.length && !directCosts.length && !penalties.length && !periodGains.length && !periodCosts.length){
+    rows.push('<div class="cy01-ledger-note">' + (vm.legacy ? '旧版结果仅保留当时摘要，未留下逐项账目。' : '此折没有可核对资源差额。') + '</div>');
+  } else {
+    rows.push('<div class="cy01-ledger-note">直接项取自选择前后的真实差额；期间项取自时钟推进，并已把已接委托的超时/放弃扣款单列。余额不足时按实际扣除记账。</div>');
+  }
+  return '<details class="cy01-ledger" data-cy01-ledger="1"><summary>细账 · 逐项核对（' + (directGains.length + directCosts.length + penalties.length + periodGains.length + periodCosts.length) + ' 项）</summary><div class="cy01-ledger-body">' + rows.join('') + '</div></details>';
+}
 function renderMingTuPage(){
   const mt = D.ensureMingTu(state);
   const res = mt.lastResult;
@@ -327,29 +468,24 @@ function renderMingTuPage(){
   const sagaHtml = (window.V57Saga ? V57Saga.mingtuHtml(state) : '') + (window.V7Plot ? V7Plot.mingtuHtml(state) : '');
   const changeHtml = rows => rows && rows.length ? '<section class="v6-change-box" aria-label="本段关键变化"><div class="v6-change-label">本段关键变化</div><div class="v6-change-list">' + rows.map(row => '<span>' + E(row) + '</span>').join('') + '</div></section>' : '';
   if(res){
-    const unlockCards = (res.unlockedNow||[]).map(u=>'<div class="v4-unlock-card" data-feature-unlock="' + E(u.id) + '" style="padding:10px 12px;margin:8px 0"><div class="v4-unlock-head">人间缘起 · 首次触及</div><div class="v4-unlock-name" style="font-size:16px">' + E(u.name) + '</div><div class="v4-tiny muted" style="margin-top:3px;line-height:1.55">缘起：' + E(u.via||'命途经历') + '</div><button class="btn block" style="margin-top:6px;min-height:36px;font-size:12.5px;background:#fffaf0!important;border-color:#d9b76d!important;color:#6d4c12!important" data-v4="openFeature" data-fid="' + E(u.id) + '">前往体验 ›</button></div>').join('');
-    const resChanges = [];
-    if(res.choice) resChanges.push('此折所择：' + String(res.choice).slice(0, 48));
-    (res.gains || []).forEach(g => resChanges.push(g));
-    const dur = (res.months !== undefined && res.months !== null && Number.isFinite(Number(res.months)) && Number(res.months) > 0) ? E(choiceMonthsText(res.months)) : '事发即落';
-    const place = nextPlaceText(res);
-    const sumHtml = '<div class="v4-result-summary" aria-label="本折结果概览">' +
-      '<div class="v4-result-line"><span class="k">所做</span><span class="v">' + E(res.choice || res.title || '') + '</span></div>' +
-      '<div class="v4-result-line"><span class="k">历时</span><span class="v">' + dur + '</span></div>' +
-      '<div class="v4-result-line"><span class="k">所得</span><span class="v">' + E((res.gains && res.gains.length ? res.gains.join('、') : '岁月无声，此行无外物落袋')) + '</span></div>' +
-      (place ? '<div class="v4-result-line"><span class="k">新去处</span><span class="v">' + E(place) + '</span></div>' : '') +
-    '</div>';
-    return '<div class="v4-page" data-page="mingtu-result">' +
+    const vm = cy01Vm(res);
+    const canFree = !(res.passAway || vm.passAway || state.mortalDead);
+    return '<div class="v4-page cy01-result-page" data-page="mingtu-result" data-cy01-result="' + E(vm.settlementId || (vm.legacy ? 'legacy' : 'current')) + '">' +
       goalBarHtml() +
       '<div class="v6-page-head"><div class="v4-scene-kicker">' + (completed ? '<span class="v4-scene-seq">第 ' + E(String(completed)) + ' 折</span>' : '') + '<span>此折落幕</span></div><h1 class="v6-scene-title v4-scroll-title">' + E(res.title) + '</h1></div>' +
-      '<article class="v6-scene-card">' +
-        sumHtml +
+      '<article class="v6-scene-card cy01-result-card">' +
+        cy01SummaryHtml(vm, res) +
+        cy01AftermathHtml(vm, res) +
         '<div class="v4-prose">' + proseHtml(res.text) + '</div>' +
-        changeHtml(resChanges) +
-        unlockCards +
-        '<div class="v4-result-actions">' +
-          (res.toBreakBtn ? '<button class="btn ink block" data-v4="goBreakNow">前往修行冲击瓶颈</button>' : '') +
-          '<button class="btn primary block continue" data-v4="continueLife">' + (res.passAway?'此生落幕 · 薪火相续':'继续这段人生 ›') + '</button>' +
+        cy01LedgerHtml(vm) +
+        '<div class="v6-result-actions v4-result-actions cy01-result-actions">' +
+          (res.toBreakBtn || vm.toBreakBtn ? '<button class="btn ink block" data-v4="goBreakNow">前往修行冲击瓶颈</button>' : '') +
+          '<button class="btn primary block continue" data-v4="continueLife">' + ((res.passAway || vm.passAway) ? '此生落幕 · 薪火相续' : '继续这段人生 ›') + '</button>' +
+          (canFree ? '<button class="btn soft block" data-v4="returnFree">返回自由行动</button>' : '') +
+        '</div>' +
+      '</article>' +
+      bookHtml + sagaHtml +
+    '</div>';
         '</div>' +
       '</article>' +
       bookHtml + sagaHtml +
@@ -1059,26 +1195,61 @@ document.addEventListener('click', function(ev){
         renderGame();
         return;
       }
+      if(b.dataset.busy === '1') break;
+      if(window.CYOpen && window.CYOpen.settlement && typeof window.CYOpen.settlement.inAction === 'function' && window.CYOpen.settlement.inAction(state)){
+        toast('上一次选择还在结算中，请稍候。');
+        break;
+      }
+      b.dataset.busy = '1'; b.disabled = true;
       const r = D.chooseCurrentBranch(Number(b.dataset.idx)||0);
       if(r && r.ok){
         b.disabled = true;
         if(r.passAway || state.mortalDead){ renderGame(); return; }
         const last = state.mingTu && state.mingTu.lastResult;
-        if(last) last.toBreakBtn = (last.gains||[]).some(g=>/速去|立刻|破境/.test(g)) && last.text.includes('破境');
+        if(last && last.toBreakBtn === undefined){
+          const probe = last.narrativeGains || last.gains || [];
+          last.toBreakBtn = probe.some(g=>/速去|立刻|破境/.test(String(g))) && String(last.text||'').includes('破境');
+        }
         sound('success');
         renderGame();
         const main = document.getElementById('appMain'); if(main) main.scrollTop = 0;
-      } else toast(r?.text || '当前条件不足，选另一条路吧');
+      } else {
+        b.dataset.busy = ''; b.disabled = false;
+        toast(r?.text || '当前条件不足，选另一条路吧');
+      }
       break;
     }
     case 'continueLife': {
+      if(b.dataset.busy === '1') break;
+      if(window.CYOpen && window.CYOpen.settlement && typeof window.CYOpen.settlement.inAction === 'function' && window.CYOpen.settlement.inAction(state)){
+        toast('结算尚未完成，请稍候。');
+        break;
+      }
       if(state.mortalDead){ V3.openV4DeathModal(); break; }
+      b.dataset.busy = '1'; b.disabled = true;
       state.mingTu.lastResult = null;
       let waitedMonths = 0;
       try { if(window.V55Story && typeof V55Story.waitNext === 'function') waitedMonths = V55Story.waitNext(state); } catch(_){}
+      try { if(window.V8Chains && typeof V8Chains.flush === 'function') V8Chains.flush(state); } catch(_){}
       D.currentScene();
       saveState(); window.__v4RestoreRender(); renderGame();
       if(waitedMonths > 0){ try { toast('岁月流转 ' + waitedMonths + ' 个月，四时照常更替'); } catch(_){} }
+      const main = document.getElementById('appMain'); if(main){ main.scrollTop = 0; main.scrollTo?.(0,0); }
+      window.scrollTo(0,0);
+      break;
+    }
+    case 'returnFree': {
+      if(b.dataset.busy === '1') break;
+      if(window.CYOpen && window.CYOpen.settlement && typeof window.CYOpen.settlement.inAction === 'function' && window.CYOpen.settlement.inAction(state)){
+        toast('结算尚未完成，请稍候。');
+        break;
+      }
+      if(state.mortalDead){ V3.openV4DeathModal(); break; }
+      b.dataset.busy = '1'; b.disabled = true;
+      state.mingTu.lastResult = null;
+      try { if(window.V8Chains && typeof V8Chains.flush === 'function') V8Chains.flush(state); } catch(_){}
+      D.currentScene();
+      saveState(); window.__v4RestoreRender(); renderGame();
       const main = document.getElementById('appMain'); if(main){ main.scrollTop = 0; main.scrollTo?.(0,0); }
       window.scrollTo(0,0);
       break;
@@ -1227,6 +1398,33 @@ document.addEventListener('click', function(ev){
     case 'reincV4Go': { const nm = document.getElementById('v4ReincName')?.value || state.name; if(window.V5Rebirth && V5Rebirth.openModal) V5Rebirth.openModal(nm); else S.reincarnateV4({name:nm, rootId:state.rootId}); break; }
     case 'migContinue': legacyPromptOpen = false; closeModal(); S.migrateLegacy('story'); window.__v4RestoreRender(); renderGame(); break;
     case 'migFresh': { legacyPromptOpen = false; closeModal(); S.migrateLegacy('fresh'); window.__v4RestoreRender(); renderGame(); break; }
+  }
+}, true);
+document.addEventListener('click', function(ev){
+  const el = ev.target && ev.target.closest ? ev.target.closest('[data-cyoffer]') : null;
+  if(!el || el.disabled) return;
+  ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation();
+  if(el.dataset.busy === '1') return;
+  const S = window.CYOpen && window.CYOpen.settlement;
+  if(!S || typeof S.act !== 'function') return;
+  el.dataset.busy = '1'; el.disabled = true;
+  const action = el.dataset.cyoffer;
+  const r = S.act(state, el.dataset.id, action, { source:'result' });
+  if(r && r.ok){
+    try { toast(action === 'accept' ? '已接受这条线：请留意期限与违约风险。' : '已放下这条未接的机缘，不扣资源。'); } catch(_){}
+    try { if(typeof saveState === 'function') saveState(); } catch(_){}
+    const body = document.querySelector('#modalRoot .modal-body[data-v8panel="objectives"]');
+    if(body && window.V8Objectives && typeof V8Objectives.panelHtml === 'function'){
+      try {
+        const html = V8Objectives.panelHtml(state);
+        if(html) body.innerHTML = html; else closeModal();
+      } catch(_){}
+    }
+    try { if(typeof renderGame === 'function') renderGame(); } catch(_){}
+    const main = document.getElementById('appMain'); if(main) main.scrollTop = 0;
+  } else {
+    el.disabled = false; el.dataset.busy = '';
+    try { toast((r && r.reason) || '这一步没有生效'); } catch(_){}
   }
 }, true);
 document.addEventListener('click', function(ev){

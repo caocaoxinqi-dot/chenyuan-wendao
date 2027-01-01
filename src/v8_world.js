@@ -32,21 +32,53 @@ function stateNow(s){ return s || (typeof state !== 'undefined' ? state : null);
 function jsonClone(v){ try { return JSON.parse(JSON.stringify(v)); } catch(_){ return {}; } }
 let basePriceHook = null;
 
+const CHAIN_TERMS = {
+  expired:{ stones:15, heart:2, rep:-3 },
+  abandon:{ stones:20, heart:3, rep:-4 }
+};
+const chainActionDepth = typeof WeakMap === 'function' ? new WeakMap() : null;
+function chainTermsCopy(){ return { expired:jsonClone(CHAIN_TERMS.expired), abandon:jsonClone(CHAIN_TERMS.abandon) }; }
+
 function ensureChains(s){
   if(!s.v8Chains || typeof s.v8Chains !== 'object' || Array.isArray(s.v8Chains)) s.v8Chains = { active:[], history:[], seq:0, lastArmAt:0 };
   const c = s.v8Chains;
   if(!Array.isArray(c.active)) c.active = [];
   if(!Array.isArray(c.history)) c.history = [];
+  if(!Array.isArray(c.recent)) c.recent = [];
   c.seq = Math.max(0, Math.round(num(c.seq, 0)));
   c.lastArmAt = Math.max(0, Math.round(num(c.lastArmAt, 0)));
   c.active = c.active.filter(x => x && typeof x === 'object' && x.status === 'active').slice(-3);
   trimEnd(c.history, 40);
+  trimEnd(c.recent, 40);
   c.active.forEach(x => {
     x.stage = clamp(Math.round(num(x.stage, 1)), 1, 9);
     x.totalStages = clamp(Math.round(num(x.totalStages, 3)), 3, 5);
     x.dueAt = Math.max(1, Math.round(num(x.dueAt, nowMonth(s) + 4)));
     if(!Array.isArray(x.folds)) x.folds = [];
     if(!Array.isArray(x.tags)) x.tags = [];
+    if(!Array.isArray(x.branchHistory)) x.branchHistory = [];
+    if(!x.context || typeof x.context !== 'object' || Array.isArray(x.context)) x.context = {};
+    if(typeof x.context.locId !== 'string') x.context.locId = '';
+    if(!x.commitment || typeof x.commitment !== 'object' || Array.isArray(x.commitment)){
+      const legacyAccepted = x.accepted === true || num(x.acceptedAt, 0) > 0;
+      const at = Math.max(1, Math.round(num(x.createdAt, nowMonth(s))));
+      x.commitment = {
+        accepted:legacyAccepted,
+        state:legacyAccepted ? 'accepted' : 'offered',
+        offeredAt:at,
+        acceptedAt:legacyAccepted ? Math.max(1, Math.round(num(x.acceptedAt, at))) : 0,
+        via:'legacy',
+        migrated:true,
+        riskAcknowledged:legacyAccepted,
+        deadline:Math.max(1, Math.round(num(x.dueAt, nowMonth(s) + 4))),
+        terms:chainTermsCopy()
+      };
+    }else{
+      x.commitment.accepted = x.commitment.accepted === true;
+      if(x.commitment.state !== 'accepted' && x.commitment.state !== 'offered') x.commitment.state = x.commitment.accepted ? 'accepted' : 'offered';
+      if(!x.commitment.terms || typeof x.commitment.terms !== 'object' || Array.isArray(x.commitment.terms)) x.commitment.terms = chainTermsCopy();
+      x.commitment.deadline = Math.max(1, Math.round(num(x.commitment.deadline, num(x.dueAt, nowMonth(s) + 4))));
+    }
   });
   return c;
 }
@@ -400,43 +432,303 @@ function chainFolds(s, tpl, total){
   }
   return rows;
 }
-function buildChain(s, force){
-  const ch = ensureChains(s);
-  if(!ch || ch.active.length >= 3) return null;
-  const now = nowMonth(s);
-  if(!force && now - ch.lastArmAt < 3) return null;
-  const plot = window.V7Plot;
-  let tpl = null;
-  try {
-    if(plot && plot.pickFor) tpl = plot.pickFor(s, 'v8chain:' + now);
-    if(!tpl && plot && plot.ALL && plot.ALL.length) tpl = plot.ALL[hash(seedOf(s) + '|' + ch.seq) % plot.ALL.length];
-  } catch(_){}
-  if(!tpl) return null;
-  const existing = ch.active.find(x => x.templateId === tpl.id && x.status === 'active');
-  if(existing) return existing;
+function chainAccepted(row){
+  if(!row) return false;
+  if(row.commitment && typeof row.commitment === 'object') return row.commitment.accepted === true;
+  return row.accepted === true || num(row.acceptedAt, 0) > 0;
+}
+function chainTerms(row, kind){
+  const key = kind === 'abandon' ? 'abandon' : 'expired';
+  const base = CHAIN_TERMS[key];
+  const t = row && row.commitment && row.commitment.terms;
+  const pick = (v, d) => (v === undefined || v === null || v === '' || !isFinite(Number(v))) ? d : Number(v);
+  return {
+    stones:Math.max(0, Math.round(pick(t && t.stones, base.stones))),
+    heart:Math.max(0, Math.round(pick(t && t.heart, base.heart))),
+    rep:Math.round(pick(t && t.rep, base.rep))
+  };
+}
+function chainRiskText(row, kind){
+  const t = chainTerms(row, kind || 'expired');
+  const parts = [];
+  if(t.stones) parts.push('灵石 -' + t.stones);
+  if(t.heart) parts.push('心魔 +' + t.heart);
+  if(t.rep) parts.push('声望 ' + (t.rep > 0 ? '+' : '') + t.rep);
+  return (kind === 'abandon' ? '放弃已接委托' : '接受后超时') + '：' + (parts.join(' · ') || '无额外代价');
+}
+function chainContext(s){
   const counts = (s.v7Farm || s.v7Plot || {});
-  const context = {
+  return {
     worldId:(s.v7Cosmos && s.v7Cosmos.currentWorldId) || (s.v7Cosmos && s.v7Cosmos.routes && s.v7Cosmos.routes.slice(-1)[0]) || '',
+    locId:String(s.currentLoc || ''),
     faction:(s.v6Sect && s.v6Sect.sectId) || (s.sect && s.sect !== 'wanderer' ? s.sect : ''),
     npc:(arr(s.npcs).find(n => n && n.met && n.alive) || {}).name || '',
     threadId:(arr(counts.threads).slice(-1)[0] || {}).id || ''
   };
+}
+function chainOfferKey(tplId, ctx){
+  const c = ctx || {};
+  return [String(tplId || ''), String(c.worldId || ''), String(c.locId || ''), String(c.npc || ''), String(c.threadId || '')].join('|');
+}
+function chainTemplateIdOf(row){ return String(row && (row.templateId || row.id) || ''); }
+function chainRecentBlocked(ch, tplId, ctx, now){
+  const key = chainOfferKey(tplId, ctx);
+  const list = arr(ch.recent);
+  for(let i = list.length - 1; i >= 0; i--){
+    const r = list[i];
+    if(!r) continue;
+    if(num(r.at, 0) === now && (r.key === key || r.templateId === tplId)) return true;
+    if(r.key === key && now - num(r.at, 0) < 12) return true;
+    if(r.templateId === tplId && now - num(r.at, 0) < 3) return true;
+  }
+  return false;
+}
+function canCreateChainOffer(s, ch, tplId, ctx, now){
+  if(!tplId) return false;
+  if(ch.active.some(x => x && chainTemplateIdOf(x) === tplId)) return false;
+  if(chainRecentBlocked(ch, tplId, ctx, now)) return false;
+  return true;
+}
+function rememberChainOutcome(s, row, action){
+  const ch = ensureChains(s);
+  if(!ch) return;
+  pushCap(ch.recent, {
+    key:chainOfferKey(chainTemplateIdOf(row), row.context),
+    templateId:chainTemplateIdOf(row),
+    at:nowMonth(s),
+    action:action,
+    id:row.id
+  }, 40, false);
+}
+function chooseOfferTemplate(s, ch, now){
+  const plot = window.V7Plot;
+  if(!plot) return null;
+  const ctx = chainContext(s);
+  const ok = t => { try { return !plot.available || plot.available(s, t); } catch(_){ return false; } };
+  try {
+    const picked = plot.pickFor ? plot.pickFor(s, 'v8chain:' + now) : null;
+    if(picked && ok(picked) && canCreateChainOffer(s, ch, picked.id, ctx, now)) return picked;
+  } catch(_){}
+  const pool = arr(plot.ALL).filter(t => t && t.id && ok(t) && canCreateChainOffer(s, ch, t.id, ctx, now));
+  if(!pool.length) return null;
+  let total = 0;
+  const rows = pool.map(t => {
+    let w = 8;
+    try { w = plot.weightOf ? plot.weightOf(s, t) : (t.weight || 8); } catch(_){}
+    w = Math.max(0.01, num(w, 8));
+    total += w;
+    return { t, w };
+  });
+  let roll = unit(seedOf(s), 'v8chain-alt:' + now + ':' + ch.seq) * total;
+  for(const r of rows){ roll -= r.w; if(roll <= 0) return r.t; }
+  return rows[rows.length - 1].t;
+}
+function createChainRow(s, opts){
+  opts = opts || {};
+  const ch = ensureChains(s);
+  if(!ch || ch.active.length >= 3) return null;
+  const now = nowMonth(s);
+  const force = !!opts.force;
+  if(!force && now - ch.lastArmAt < 3) return null;
+  const accept = opts.accept === true;
+  let tpl = opts.tpl || null;
+  if(!tpl){
+    const plot = window.V7Plot;
+    try {
+      if(plot && plot.pickFor) tpl = plot.pickFor(s, 'v8chain:' + now);
+      if(!tpl && plot && plot.ALL && plot.ALL.length) tpl = plot.ALL[hash(seedOf(s) + '|' + ch.seq) % plot.ALL.length];
+    } catch(_){}
+  }
+  if(!tpl && !opts.overrideTemplateId) return null;
+  const context = opts.context || chainContext(s);
+  const templateId = String(opts.overrideTemplateId || (tpl && tpl.id) || 'chain');
+  const existing = ch.active.find(x => x && chainTemplateIdOf(x) === templateId && x.status === 'active');
+  if(existing) return existing;
+  if(!opts.skipDedupe && !canCreateChainOffer(s, ch, templateId, context, now)) return null;
   const total = 3 + (hash(seedOf(s) + '|v8-total|' + now + '|' + ch.seq) % 3);
-  const folds = chainFolds(s, tpl, total);
+  const folds = chainFolds(s, tpl || { id:templateId, situation:[] }, total);
   const seedKey = seedOf(s) + ':' + ch.seq + ':' + now;
   const id = 'ch_' + (ch.seq + 1) + '_' + now;
   const dueAt = now + 3 + Math.floor(unit(seedOf(s), seedKey + ':due') * 6);
-  const title = String(tpl.title || '未竟之事') + (context.worldId ? ' · ' + worldName(context.worldId) : '');
+  const title = String(opts.overrideTitle || (tpl && tpl.title) || '未竟之事') + (context.worldId && !opts.overrideTitle ? ' · ' + worldName(context.worldId) : '');
+  const terms = chainTermsCopy();
+  const risk = chainRiskText(null, 'expired');
   const row = {
-    id, title, source:String(tpl.cat || '因果'), templateId:tpl.id, context,
+    id, title, source:String(opts.source || (tpl && tpl.cat) || '因果'), templateId, context,
     stage:1, totalStages:total, folds, createdAt:now, updatedAt:now, dueAt,
-    current:{ goal:folds[0].goal, obstacle:folds[0].obstacle, cost:folds[0].cost, branches:folds[0].branches.slice() },
-    rewardHint:'灵石 +16 · 道痕 +1 · 关联系统材料', failureHint:'灵石 -15 · 声望 -3 · 心魔 +2',
-    tags:Array.isArray(tpl.tags) ? tpl.tags.slice(0, 6) : [], branchHistory:[], status:'active'
+    current:{
+      goal:folds[0].goal, obstacle:folds[0].obstacle,
+      cost:folds[0].cost + (accept ? '' : '（未接受不扣；接受后违约：灵石 -15 · 声望 -3 · 心魔 +2）'),
+      branches:folds[0].branches.slice()
+    },
+    rewardHint:'灵石 +16 · 道痕 +1 · 关联系统材料',
+    failureHint:accept ? '灵石 -15 · 声望 -3 · 心魔 +2' : '未接受不扣；接受后超时：灵石 -15 · 声望 -3 · 心魔 +2',
+    riskText:risk,
+    tags:Array.isArray(tpl && tpl.tags) ? tpl.tags.slice(0, 6) : [], branchHistory:[], status:'active',
+    commitment:{
+      accepted:accept,
+      state:accept ? 'accepted' : 'offered',
+      offeredAt:now,
+      acceptedAt:accept ? now : 0,
+      via:opts.via || (accept ? 'explicit' : 'world'),
+      migrated:false,
+      riskAcknowledged:accept,
+      deadline:dueAt,
+      terms
+    }
   };
   ch.seq += 1; ch.lastArmAt = now; ch.active.push(row);
-  trace(s, 'choice', '接下动态事件链：' + title, 'chain:' + id);
+  trace(s, 'choice', (accept ? '接受事件链：' : '出现未接受的机缘：') + title, 'chain:' + id);
   return row;
+}
+function buildChain(s, force){
+  return createChainRow(s, { force:!!force, accept:!!force, via:force ? 'explicit-build' : 'world' });
+}
+function acceptChain(s, id, opts){
+  s = stateNow(s);
+  const ch = ensureChains(s);
+  const row = ch && ch.active.find(x => x && x.id === id);
+  if(!row) return { ok:false, msg:'这条线已经收束、超时或不在眼前' };
+  if(chainAccepted(row)) return { ok:true, already:true, text:'这条线已经接受过了。', chain:row };
+  const now = nowMonth(s);
+  row.commitment.accepted = true;
+  row.commitment.state = 'accepted';
+  row.commitment.acceptedAt = now;
+  row.commitment.via = (opts && opts.via) || 'player-confirm';
+  row.commitment.riskAcknowledged = true;
+  row.commitment.deadline = row.dueAt;
+  row.updatedAt = now;
+  trace(s, 'choice', '接受事件链：' + row.title, 'chain:' + row.id);
+  return { ok:true, text:'已接受「' + row.title + '」：期限第 ' + row.dueAt + ' 月（还剩 ' + Math.max(0, row.dueAt - now) + ' 月）；' + chainRiskText(row, 'expired') + '。', chain:row, terms:chainTerms(row, 'expired') };
+}
+function declineChain(s, id){
+  s = stateNow(s);
+  const ch = ensureChains(s);
+  const row = ch && ch.active.find(x => x && x.id === id);
+  if(!row) return { ok:false, msg:'这条机缘已经不在眼前' };
+  if(chainAccepted(row)) return { ok:false, msg:'这条线已经接受，若要放下请选择放弃并承担违约代价。', needAbandon:true };
+  const now = nowMonth(s);
+  row.status = 'declined';
+  ch.active = ch.active.filter(x => x.id !== row.id);
+  const historyRow = { id:row.id, title:row.title, at:now, action:'declined', gains:[], costs:[], penalty:false, accepted:false, source:row.source, templateId:row.templateId };
+  pushCap(ch.history, historyRow, 40, false);
+  rememberChainOutcome(s, row, 'declined');
+  trace(s, 'choice', '放下未接受的机缘：' + row.title, 'chain:' + row.id);
+  return { ok:true, text:'你记下了这件事，但未作承诺；它不会向你扣账。', chain:historyRow };
+}
+function expireOffer(s, row, now){
+  if(!row || row.status !== 'active') return false;
+  row.status = 'expired';
+  const ch = ensureChains(s);
+  const rival = unit(seedOf(s), 'chain-rival:' + row.id + ':' + now) > 0.5;
+  const outcome = rival ? '被别人先一步解决' : '时过境迁，化作传闻';
+  const historyRow = { id:row.id, title:row.title, at:now, action:'expired', gains:[], costs:[], penalty:false, accepted:false, note:'未接受：' + outcome + '（不扣资源）', source:row.source, templateId:row.templateId };
+  pushCap(ch.history, historyRow, 40, false);
+  ch.active = ch.active.filter(x => x.id !== row.id);
+  rememberChainOutcome(s, row, 'expired');
+  trace(s, 'world', '未接受的机缘「' + row.title + '」' + outcome + '（未扣资源）', 'chain:' + row.id);
+  try {
+    if(window.V55Story && V55Story.ensureStory){
+      const st = V55Story.ensureStory(s);
+      if(Array.isArray(st.echoes)){
+        st.echoes.unshift({ id:'chain_miss_' + row.id, eventId:'v8_chain_rumor', month:now, status:'rumor', title:'传闻：' + row.title + ' · ' + outcome });
+        if(st.echoes.length > 120) st.echoes.length = 120;
+      }
+    }
+  } catch(_){}
+  return true;
+}
+function chainInAction(s){
+  if(!s) return false;
+  if(chainActionDepth && (chainActionDepth.get(s) || 0) > 0) return true;
+  try { if(window.CYOpen && window.CYOpen.settlement && typeof CYOpen.settlement.inAction === 'function' && CYOpen.settlement.inAction(s)) return true; } catch(_){}
+  return false;
+}
+function beginChainAction(s){
+  if(!s || !chainActionDepth) return;
+  chainActionDepth.set(s, (chainActionDepth.get(s) || 0) + 1);
+}
+function endChainAction(s, opts){
+  if(!s || !chainActionDepth) return null;
+  const d = Math.max(0, (chainActionDepth.get(s) || 0) - 1);
+  chainActionDepth.set(s, d);
+  if(d === 0 && opts && opts.flush) return flushOffers(s);
+  return null;
+}
+function flushOffers(s, opts){
+  s = stateNow(s);
+  if(!s || !s.created) return null;
+  const ch = ensureChains(s);
+  if(!ch) return null;
+  const now = nowMonth(s);
+  if(s.mortalDead) return null;
+  if(ch.active.length >= 3) return null;
+  if(ch.active.some(x => x && !chainAccepted(x))) return null;
+  let row = null;
+  const pp = ch.pendingPlot && typeof ch.pendingPlot === 'object' ? ch.pendingPlot : null;
+  if(pp && pp.templateId){
+    const arcId = String(pp.templateId);
+    const ctx = chainContext(s);
+    if(canCreateChainOffer(s, ch, arcId, ctx, now)){
+      row = createChainRow(s, { force:true, accept:false, via:'plot', overrideTemplateId:arcId, overrideTitle:pp.title || '', source:pp.source || '因果', context:ctx, skipDedupe:true });
+      if(row){
+        row.templateId = arcId;
+        row.source = pp.source || row.source;
+        if(pp.title) row.title = String(pp.title);
+        row.context = ctx;
+      }
+    }
+    ch.pendingPlot = null;
+  }
+  if(!row && (ch.pendingOffer || now - ch.lastArmAt >= 3)){
+    const tpl = chooseOfferTemplate(s, ch, now);
+    if(tpl) row = createChainRow(s, { force:true, accept:false, via:'world', tpl, skipDedupe:true });
+    if(row) ch.pendingOffer = false;
+  }
+  if(row){
+    row.commitment.presentedAt = now;
+    row.presentation = 'boundary';
+  }
+  return row;
+}
+function offersList(s){
+  s = stateNow(s);
+  if(!s || !s.created) return [];
+  const ch = s.v8Chains;
+  if(!ch || !Array.isArray(ch.active)) return [];
+  const now = nowMonth(s);
+  return ch.active.filter(row => row && row.status === 'active' && !chainAccepted(row)).map(row => ({
+    id:row.id, title:row.title, source:row.source, templateId:row.templateId,
+    worldId:(row.context && row.context.worldId) || '', locId:(row.context && row.context.locId) || '',
+    npc:(row.context && row.context.npc) || '',
+    offeredAt:(row.commitment && row.commitment.offeredAt) || row.createdAt || now,
+    dueAt:row.dueAt, monthsLeft:Math.max(0, row.dueAt - now),
+    goal:(row.current && row.current.goal) || '',
+    rewardHint:row.rewardHint || '', riskText:chainRiskText(row, 'expired'),
+    terms:chainTerms(row, 'expired'), accepted:false
+  }));
+}
+function previewChainRisk(s, months){
+  s = stateNow(s);
+  if(!s || !s.created) return { months:0, endMonth:nowMonth(s), crosses:[], riskText:'' };
+  const m = Math.max(0, Number(months) || 0);
+  const now = nowMonth(s);
+  const frac = num(s.mingTu && s.mingTu.fracMonths, num(s.clock && s.clock.frac, 0));
+  const endMonth = now + Math.floor(m + frac + 1e-6);
+  const crosses = [];
+  const ch = s.v8Chains;
+  if(ch && Array.isArray(ch.active) && m > 0){
+    ch.active.forEach(row => {
+      if(!row || row.status !== 'active' || !chainAccepted(row)) return;
+      if(row.dueAt <= endMonth){
+        crosses.push({ id:row.id, title:row.title, dueAt:row.dueAt, inMonths:Math.max(0, row.dueAt - now), riskText:chainRiskText(row, 'expired'), terms:chainTerms(row, 'expired') });
+      }
+    });
+  }
+  return {
+    months:m, endMonth, crosses,
+    riskText:crosses.length ? crosses.map(c => '将跨过已接「' + c.title + '」期限（第 ' + c.dueAt + ' 月；' + c.riskText + '）').join('；') : ''
+  };
 }
 function applyPoliticsRep(s, worldId, delta){
   try {
@@ -461,6 +753,15 @@ function chooseChain(s, id, action){
   if(!row) return { ok:false, msg:'这条临时事件链已经收束或超时' };
   const act = ['upgrade','counter','betray','pivot','converge'].indexOf(action) >= 0 ? action : 'upgrade';
   const now = nowMonth(s);
+  if(!chainAccepted(row)){
+    row.commitment.accepted = true;
+    row.commitment.state = 'accepted';
+    row.commitment.acceptedAt = now;
+    row.commitment.via = 'first-action:' + act;
+    row.commitment.riskAcknowledged = true;
+    row.commitment.deadline = row.dueAt;
+    trace(s, 'choice', '首次明确参与并接受事件链：' + row.title, 'chain:' + row.id);
+  }
   const gain = [], cost = [];
   const fold = row.folds[Math.max(0, Math.min(row.folds.length - 1, row.stage - 1))];
   if(act === 'upgrade'){
@@ -498,6 +799,7 @@ function chooseChain(s, id, action){
     const historyRow = { id:row.id, title:row.title, at:now, action:act, gains:gain.slice(), costs:cost.slice(), source:row.source, templateId:row.templateId };
     pushCap(ch.history, historyRow, 40, false);
     ch.active = ch.active.filter(x => x.id !== row.id);
+    rememberChainOutcome(s, row, 'done');
     trace(s, 'reward', '事件链收束：' + row.title, 'chain:' + row.id);
     trace(s, 'echo', '事件链牵动关联系统：' + row.title, 'chain:' + row.id);
     return { ok:true, done:true, text:'这条临时事件链已收束。', gains:gain, costs:cost, chain:historyRow };
@@ -508,32 +810,59 @@ function chooseChain(s, id, action){
     branch:act
   };
   row.dueAt = Math.max(row.dueAt, now + 2 + (row.stage % 3));
+  row.commitment.deadline = row.dueAt;
   cost.forEach(c => trace(s, 'cost', c, 'chain:' + row.id));
   gain.forEach(g => trace(s, 'reward', g, 'chain:' + row.id));
   return { ok:true, done:false, text:'你选了「' + ({ upgrade:'升级', counter:'反杀', betray:'背叛', pivot:'转线', converge:'收束' }[act]) + '」，下一折:' + nextFold.title + '。', gains:gain, costs:cost, chain:row };
 }
+function chainRepOf(s, worldId){
+  try {
+    const p = window.V8Politics && V8Politics.ensure ? V8Politics.ensure(s) : null;
+    const w = p && (p.worlds[worldId || (s.v7Cosmos && s.v7Cosmos.currentWorldId)] || p.worlds.qingming);
+    return w && w.factions && w.factions[0] ? Math.round(num(w.factions[0].reputation, 0)) : null;
+  } catch(_){ return null; }
+}
 function failChain(s, row, kind){
-  if(!row || row.status !== 'active') return;
-  row.status = kind === 'abandon' ? 'abandoned' : 'expired';
-  const stones = kind === 'abandon' ? 20 : 15;
-  const heart = kind === 'abandon' ? 3 : 2;
-  const rep = kind === 'abandon' ? -4 : -3;
-  s.stones = Math.max(0, Math.round(num(s.stones, 0) - stones));
-  s.heartDemon = clamp(Math.round(num(s.heartDemon, 0) + heart), 0, 100);
-  applyPoliticsRep(s, row.context.worldId, rep);
+  if(!row || row.status !== 'active') return false;
   const now = nowMonth(s);
-  const historyRow = { id:row.id, title:row.title, at:now, action:kind === 'abandon' ? 'abandoned' : 'expired', gains:[], costs:['灵石 -' + stones, '心魔 +' + heart, '声望 ' + rep], source:row.source, templateId:row.templateId };
-  pushCap(s.v8Chains.history, historyRow, 40, false);
-  s.v8Chains.active = s.v8Chains.active.filter(x => x.id !== row.id);
-  trace(s, 'cost', (kind === 'abandon' ? '放弃' : '超时') + '事件链：' + row.title, 'chain:' + row.id);
-  try { if(window.V8Bonds) V8Bonds.remember(s, row.context.npc || '', '你' + (kind === 'abandon' ? '放下' : '错过') + '了「' + row.title + '」，这段因果没有收好。', '仇怨'); } catch(_){}
+  if(!chainAccepted(row)) return expireOffer(s, row, now);
+  const ch = ensureChains(s);
+  const isAbandon = kind === 'abandon';
+  row.status = isAbandon ? 'abandoned' : 'expired';
+  const terms = chainTerms(row, isAbandon ? 'abandon' : 'expired');
+  const stonesBefore = Math.round(num(s.stones, 0));
+  const heartBefore = Math.round(num(s.heartDemon, 0));
+  const repBefore = chainRepOf(s, row.context && row.context.worldId);
+  s.stones = Math.max(0, stonesBefore - terms.stones);
+  s.heartDemon = clamp(heartBefore + terms.heart, 0, 100);
+  applyPoliticsRep(s, row.context && row.context.worldId, terms.rep);
+  const repAfter = chainRepOf(s, row.context && row.context.worldId);
+  const deductedStones = Math.max(0, stonesBefore - Math.round(num(s.stones, 0)));
+  const actualHeart = Math.max(0, Math.round(num(s.heartDemon, 0)) - heartBefore);
+  const actualRep = repBefore !== null && repAfter !== null ? (repAfter - repBefore) : terms.rep;
+  const historyRow = {
+    id:row.id, title:row.title, at:now, action:isAbandon ? 'abandoned' : 'expired', gains:[],
+    costs:['灵石 -' + deductedStones, '心魔 +' + actualHeart, '声望 ' + (actualRep > 0 ? '+' : '') + actualRep],
+    penalty:true, accepted:true,
+    requested:{ stones:terms.stones, heart:terms.heart, rep:terms.rep },
+    actual:{ stones:deductedStones, heart:actualHeart, rep:actualRep },
+    worldId:(row.context && row.context.worldId) || (s.v7Cosmos && s.v7Cosmos.currentWorldId) || '',
+    source:row.source, templateId:row.templateId
+  };
+  pushCap(ch.history, historyRow, 40, false);
+  ch.active = ch.active.filter(x => x.id !== row.id);
+  rememberChainOutcome(s, row, isAbandon ? 'abandoned' : 'expired');
+  trace(s, 'cost', (isAbandon ? '放弃' : '超时') + '已接事件链：' + row.title + '（灵石 -' + deductedStones + '，应付 ' + terms.stones + '）', 'chain:' + row.id);
+  try { if(window.V8Bonds) V8Bonds.remember(s, row.context.npc || '', '你' + (isAbandon ? '放下' : '错过') + '了「' + row.title + '」，这段因果没有收好。', '仇怨'); } catch(_){}
+  return true;
 }
 function tickChains(s, now){
   const ch = ensureChains(s);
   if(!ch) return 0;
   let n = 0;
-  ch.active.slice().forEach(row => { if(row.dueAt <= now){ failChain(s, row, 'expired'); n++; } });
-  if(!ch.active.length && now - ch.lastArmAt >= 3) { if(buildChain(s, false)) n++; }
+  const at = Math.max(1, Math.round(num(now, nowMonth(s))));
+  ch.active.slice().forEach(row => { if(row && row.dueAt <= at){ if(failChain(s, row, 'expired')) n++; } });
+  if(!ch.active.length && at - ch.lastArmAt >= 3) ch.pendingOffer = true;
   return n;
 }
 function onPlotResolved(s, tplId, idx, gains, costs){
@@ -542,9 +871,21 @@ function onPlotResolved(s, tplId, idx, gains, costs){
   const p = s.v7Plot || {};
   const arc = arr(p.arcs).slice(-1)[0];
   const ch = ensureChains(s);
-  if(arc && ch.active.length < 2 && !ch.active.some(x => x.templateId === arc.id)){
-    const row = buildChain(s, true);
-    if(row){ row.templateId = arc.id || row.templateId; row.source = arc.kind || row.source; row.title = String(arc.title || row.title); }
+  if(arc && ch.active.length < 2 && !ch.active.some(x => x && chainTemplateIdOf(x) === (arc.id || ''))){
+    if(chainInAction(s)){
+      ch.pendingPlot = { templateId:arc.id || '', title:String(arc.title || ''), source:arc.kind || '因果', at:nowMonth(s) };
+    } else {
+      const ctx = chainContext(s);
+      const arcId = String(arc.id || '');
+      if(arcId && canCreateChainOffer(s, ch, arcId, ctx, nowMonth(s))){
+        const row = createChainRow(s, { force:true, accept:false, via:'plot', overrideTemplateId:arcId, overrideTitle:arc.title || '', source:arc.kind || '因果', context:ctx, skipDedupe:true });
+        if(row){
+          row.templateId = arcId;
+          row.source = arc.kind || row.source;
+          if(arc.title) row.title = String(arc.title);
+        }
+      }
+    }
   }
   trace(s, 'choice', '命途中做出抉择：' + (tplId || '一折'), 'plot:' + nowMonth(s));
   (costs || []).forEach(x => trace(s, 'cost', String(x), 'plot:' + nowMonth(s)));
@@ -561,8 +902,16 @@ function objectiveCandidates(s){
   };
   const ch = ensureChains(s);
   ch.active.slice().forEach(row => {
+    if(!row || row.status !== 'active') return;
+    if(!chainAccepted(row)){
+      const terms = chainTerms(row, 'expired');
+      add({ id:'chain:' + row.id, kind:'chain', ref:row.id, title:row.title, now:'世界递来一条尚未应下的线：' + ((row.current && row.current.goal) || '等你决定是否接下'), months:Math.max(1, row.dueAt - now),
+        reward:row.rewardHint, cost:'未接受不扣；接受后逾期/放弃：灵石 -' + terms.stones + ' · 心魔 +' + terms.heart + ' · 声望 ' + terms.rep,
+        system:'chains', priority:96, accepted:false, actions:['accept','decline'] });
+      return;
+    }
     add({ id:'chain:' + row.id, kind:'chain', ref:row.id, title:row.title, now:row.current.goal, months:Math.max(1, row.dueAt - now),
-      reward:row.rewardHint, cost:row.failureHint, system:'chains', priority:95 });
+      reward:row.rewardHint, cost:row.failureHint, system:'chains', priority:95, accepted:true, actions:['complete','defer','abandon'] });
   });
   const plot = s.v7Plot;
   arr(plot && plot.threads).filter(t => t && t.dueAt).slice(-4).forEach(t => {
@@ -653,7 +1002,36 @@ function objectiveAct(s, id, action){
   const o = ensureObjectives(s);
   const row = objectiveCandidates(s).find(x => x.id === id);
   if(!row) return { ok:false, msg:'这件事已经了结或不在眼前' };
-  const act = action === 'defer' ? 'defer' : action === 'abandon' ? 'abandon' : 'complete';
+  const rawAction = String(action || '');
+  if(row.kind === 'chain'){
+    const chainRow = s.v8Chains && arr(s.v8Chains.active).find(x => x.id === row.ref);
+    const accepted = chainRow ? chainAccepted(chainRow) : true;
+    if(!accepted && (rawAction === 'accept' || rawAction === 'decline' || rawAction === 'abandon')){
+      if(rawAction === 'accept'){
+        const r = acceptChain(s, row.ref);
+        if(r.ok){
+          o.deferred = o.deferred.filter(x => x.id !== id);
+          pushCap(o.history, { id, at:now, action:'accept', title:row.title }, 30, false);
+        }
+        return r;
+      }
+      const r = declineChain(s, row.ref);
+      if(r.ok){
+        o.deferred = o.deferred.filter(x => x.id !== id);
+        o.dismissed = o.dismissed.filter(x => x.id !== id);
+        o.dismissed.push({ id, at:now });
+        pushCap(o.history, { id, at:now, action:'decline', title:row.title, gains:[], costs:[] }, 30, false);
+      }
+      return r;
+    }
+    if(!accepted && (rawAction === 'complete' || rawAction === 'defer')){
+      return { ok:false, needAccept:true, msg:'这是一条尚未接受的世界机缘；先明确接受（已知期限与风险）才会成为承诺。' };
+    }
+  }
+  if(rawAction === 'accept' || rawAction === 'decline'){
+    return { ok:false, msg:'这条线索不需要这样回应' };
+  }
+  const act = rawAction === 'defer' ? 'defer' : rawAction === 'abandon' ? 'abandon' : 'complete';
   if(act === 'defer'){
     o.deferred = o.deferred.filter(x => x.id !== id);
     o.deferred.push({ id, at:now, resumeAt:now + 2 });
@@ -2597,17 +2975,26 @@ function objectivePanelHtml(s){
   if(!rows.length) return '';
   const E = esc;
   return '<section id="v8ObjectivesPanel" class="v8-panel">' +
-    '<div class="v8-note">只列眼前真正发生、可兑现或可放下的事。暂缓两月，放弃会扣灵石、心魔与声望。</div>' +
-    rows.map(row => '<article class="v8-card"><div class="v8-card-head"><b>' + E(row.title) + '</b><span>' + num(row.months, 1) + ' 月</span></div>' +
-      '<div class="v8-note">' + E(row.now) + '</div><div class="v8-meta">收益：' + E(row.reward) + ' · 代价：' + E(row.cost) + '</div>' +
-      '<div class="v8-actions"><button type="button" class="v8-btn primary" data-v8objective="complete" data-id="' + E(row.id) + '">完成</button>' +
-      '<button type="button" class="v8-btn" data-v8objective="defer" data-id="' + E(row.id) + '">暂缓</button>' +
-      '<button type="button" class="v8-btn danger" data-v8objective="abandon" data-id="' + E(row.id) + '">放弃</button></div></article>').join('') +
+    '<div class="v8-note">只列眼前真正发生、可兑现或可放下的事。世界递来的机缘未接受前不扣任何资源；接受后才成为有期限与违约代价的承诺。已接承诺暂缓两月，放弃会按约定扣灵石、心魔与声望。</div>' +
+    rows.map(row => {
+      if(row.kind === 'chain' && row.accepted === false){
+        return '<article class="v8-card cy01-offer-card" data-cyoffercard="' + E(row.id) + '"><div class="v8-card-head"><b>' + E(row.title) + '</b><span>' + num(row.months, 1) + ' 月</span></div>' +
+          '<div class="v8-note">' + E(row.now) + '</div><div class="v8-meta">若接受可得：' + E(row.reward) + ' · 接受后风险：' + E(row.cost) + '</div>' +
+          '<div class="v8-actions"><button type="button" class="v8-btn primary" data-cyoffer="accept" data-id="' + E(row.id) + '">接受这条线（已知期限与风险）</button>' +
+          '<button type="button" class="v8-btn" data-cyoffer="decline" data-id="' + E(row.id) + '">暂不理会（不扣资源）</button></div></article>';
+      }
+      return '<article class="v8-card"><div class="v8-card-head"><b>' + E(row.title) + '</b><span>' + num(row.months, 1) + ' 月</span></div>' +
+        '<div class="v8-note">' + E(row.now) + '</div><div class="v8-meta">收益：' + E(row.reward) + ' · 代价：' + E(row.cost) + '</div>' +
+        '<div class="v8-actions"><button type="button" class="v8-btn primary" data-v8objective="complete" data-id="' + E(row.id) + '">完成</button>' +
+        '<button type="button" class="v8-btn" data-v8objective="defer" data-id="' + E(row.id) + '">暂缓</button>' +
+        '<button type="button" class="v8-btn danger" data-v8objective="abandon" data-id="' + E(row.id) + '">放弃</button></div></article>';
+    }).join('') +
     '</section>';
 }
 function openObjectivesPanel(){
   const s = stateNow();
   if(!s || !s.created) return false;
+  flushOffers(s);
   const html = objectivePanelHtml(s);
   if(!html || !window.openModal) return false;
   window.openModal('<div class="modal-head"><h2>命途目标板</h2><button class="icon-btn" data-close="1" aria-label="关闭">✕</button></div><div class="modal-body v8-modal-body" data-v8panel="objectives">' + html + '</div><div class="modal-foot"><button class="btn primary block" data-close="1">收起目标板</button></div>', false);
@@ -2727,7 +3114,7 @@ else boot();
 
 const API = {
   version:'8.0.0',
-  Chains:{ ensure:ensureChains, build:buildChain, choose:chooseChain, tick:tickChains, onPlotResolved },
+  Chains:{ ensure:ensureChains, build:buildChain, choose:chooseChain, tick:tickChains, onPlotResolved, offer:flushOffers, flush:flushOffers, offers:offersList, accept:acceptChain, decline:declineChain, beginAction:beginChainAction, endAction:endChainAction, previewRisk:previewChainRisk, riskText:chainRiskText, isAccepted:chainAccepted },
   Objectives:{ ensure:ensureObjectives, list:objectiveList, act:objectiveAct, panelHtml:objectivePanelHtml, openPanel:openObjectivesPanel },
   Politics:{ ensure:ensurePolitics, tick:politicsTick, entryGate:politicsEntryGate, onEnter:politicsOnEnter, onChoice:politicsOnChoice, exitCost:politicsExitCost, help:politicsHelp, priceFactor:politicsPriceFactor, attitude:politicsAttitude, summaryHtml:politicsSummaryHtml, panelHtml:politicsPanelHtml, openPanel:openPoliticsPanel },
   Trade:{ ensure:ensureTrade, routes:tradeRoutes, quote:tradeQuote, buy:tradeBuy, sell:tradeSell, plan:tradePlan, tick:tradeTick, adjust:tradeAdjust, onAuctionSettle:tradeOnAuctionSettle, onSectResolve:tradeOnSectResolve, panelHtml:tradePanelHtml, openPanel:openTradePanel },

@@ -42,7 +42,7 @@ function playerWhere(s){
       const loc = V3.getLoc(s && s.currentLoc);
       if(loc && loc.name) return String(loc.name);
     }
-  } catch(_){}
+  } catch(_){ void 0; }
   return String(s && s.currentLoc || '四方');
 }
 function worldIdOf(s){
@@ -294,7 +294,7 @@ function seedExternalRelation(s, x, rec, raw){
 function syncExternal(s, x){
   const legacy = window.V10People;
   if(legacy && typeof legacy.ensure === 'function'){
-    try { legacy.ensure(s); } catch(_){}
+    try { legacy.ensure(s); } catch(_){ void 0; }
   }
   if(legacy && Array.isArray(legacy.data && legacy.data.npcs)){
     const knownMap = obj(s.v10People && s.v10People.known);
@@ -428,7 +428,7 @@ function locationName(locId){
       const loc = V3.getLoc(locId);
       if(loc && loc.name) return String(loc.name);
     }
-  } catch(_){}
+  } catch(_){ void 0; }
   return String(locId || '四方');
 }
 
@@ -2057,7 +2057,7 @@ function panelHtml(s){ return ''; }
 function openPanel(){
   try {
     if(window.V10People && typeof V10People.openPanel === 'function') return V10People.openPanel('people') !== false;
-  } catch(_){}
+  } catch(_){ void 0; }
   return false;
 }
 

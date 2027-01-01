@@ -146,6 +146,7 @@ try {
     const validImport = V.importText(text);
     V._setFailureMode('all');
     const failRes = V.saveNow();
+    await V.flush();
     const roStatus = V.status();
     const afterWriteWhileReadonly = V.saveNow();
     V.clearReadOnly();

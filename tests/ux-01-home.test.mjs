@@ -413,8 +413,10 @@ try {
     };
   });
   check(result.page === 'mingtu-result' && result.changeText.length > 0, '选择后进入结果页并展示实际变化或无变化说明', result.changeText);
-  check(result.change && result.actions && result.prose && result.change.top < result.actions.top && result.actions.top < result.prose.top,
-    '结果页把实际变化与继续按钮放在正文前面', { change:result.change, actions:result.actions, prose:result.prose });
+  // 01 号结算页新契约：先让玩家看到实际变化，再读后果正文，最后才决定继续或离开；
+  // 旧 UX-01 要求“继续按钮压到正文前”已与 01 的单一摘要/回退自由行动冲突，保留顺序保护但改查新顺序。
+  check(result.change && result.actions && result.prose && result.change.top < result.prose.top && result.prose.top < result.actions.top,
+    '结果页按实际变化、正文、继续操作的顺序呈现', { change:result.change, actions:result.actions, prose:result.prose });
   check(result.continueButton && result.continueButton.top >= 0 && result.continueButton.bottom <= 844 && result.continueButton.height >= 44,
     '结果页继续按钮首屏完整可见且可触控', result.continueButton);
   check(result.dockParent === 'v10ActionsMount' && result.dockPosition === 'static', '结果页常用操作挂在结果之后且不悬浮', result.dockParent);

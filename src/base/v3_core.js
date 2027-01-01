@@ -21,7 +21,7 @@ V3.getLoc=getLoc;V3.getRegion=getRegion;V3.getIdentityDef=getIdentityDef;
 
 function cleanTree(v,depth=0,seen){
   if(v==null)return v;
-  if(typeof v==='number')return Number.isFinite(v)?Math.max(-1e12,Math.min(1e12,v)):0;
+  if(typeof v==='number')return Number.isFinite(v)?Math.max(-1e13,Math.min(1e13,v)):0;
   if(typeof v==='string')return v.slice(0,2000);
   if(typeof v==='boolean')return v;
   if(typeof v!=='object')return undefined;
@@ -74,7 +74,7 @@ function mergeV3Fields(out,savedRaw){
   out.lifeWish=String(out.lifeWish||'').slice(0,60);
   out.worldMonths=Math.max(1,Math.floor(num(out.worldMonths,1)));
   out.ageMonths=Math.max(0,Math.floor(num(out.ageMonths,216)));
-  out.heartDemon=iclamp(out.heartDemon,0,100);
+  out.heartDemon=Math.max(0,Math.min(100,num(out.heartDemon,0)));
   if(!out.daoHeart||typeof out.daoHeart!=='object')out.daoHeart={type:'未定',score:0};
   out.daoHeart.type=D.DAO_HEARTS_V3[out.daoHeart.type]?out.daoHeart.type:'未定';out.daoHeart.score=iclamp(out.daoHeart.score,0,1000);
   if(!out.craftSkill||typeof out.craftSkill!=='object')out.craftSkill={dan:{lv:1,exp:0},qi:{lv:1,exp:0},fu:{lv:1,exp:0}};

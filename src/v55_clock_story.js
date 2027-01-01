@@ -835,7 +835,7 @@ function routeSchedule(s, spec){
   const v = s && s.v10Story && typeof s.v10Story === 'object' ? s.v10Story : null;
   const free = v ? v.mode === 'free' : (s && s.__open03Mode === 'free');
   const meta = spec.meta || {};
-  const dropInFree = String(spec.eventId).indexOf('v6_early_') === 0 || spec.eventId === 'v7_plot_event' || spec.eventId === 'v8_bond_echo';
+  const dropInFree = String(spec.eventId).indexOf('v6_early_') === 0 || spec.eventId === 'v7_plot_event';
   if(free && !meta.forced && spec.eventId !== 'v55_birth' && !(spec.eventId === 'v10_story_event' && meta.v10Kind === 'butterfly') && !(spec.eventId === 'v55_causal_echo' && meta.causalKey) && dropInFree) return { mode:'drop', row:null };
   return autoQueueRow(s, {eventId:spec.eventId, meta:meta}) ? { mode:'queue', row:null } : { mode:'offer', row:null };
 }
@@ -853,7 +853,7 @@ function deferRow(s, row, now){
   const dv = s && s.v10Story && typeof s.v10Story === 'object' ? s.v10Story : null;
   const dfree = dv ? dv.mode === 'free' : (s && s.__open03Mode === 'free');
   const dmeta = row.meta || {};
-  if(dfree && !dmeta.forced && (String(row.eventId).indexOf('v6_early_') === 0 || row.eventId === 'v7_plot_event' || row.eventId === 'v8_bond_echo' || row.eventId === 'v55_causal_echo' || row.eventId === 'v55_old_acquaintance')) return null;
+  if(dfree && !dmeta.forced && (String(row.eventId).indexOf('v6_early_') === 0 || row.eventId === 'v7_plot_event' || row.eventId === 'v55_causal_echo' || row.eventId === 'v55_old_acquaintance')) return null;
   const ev = EVENTS[row.eventId];
   const meta = row.meta || {};
   if(ev && st.seen[seenKey(ev, meta)]) return null;

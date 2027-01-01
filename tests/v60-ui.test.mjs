@@ -98,6 +98,7 @@ try {
         delete s.v58Worlds; delete s.v58Rivals; delete s.v58Aspect;
         delete s.v6Dungeon; delete s.v6Sect; delete s.v6Dynasty; delete s.v6Auction; delete s.v6Debate;
         if(s.mingTu){ s.mingTu.active = null; s.mingTu.queue = []; s.mingTu.lastResult = null; }
+        s.v10Story = Object.assign({}, s.v10Story || {}, { mode:'legacy', bound:true });
         return s;
       };
       state = prepare();
@@ -355,7 +356,7 @@ try {
     };
   });
   assert(layout.lastChoiceTop >= 0 && layout.lastChoiceTop < 900 && !layout.overflow, `1440×900 首屏选择可见且无横向溢出：${layout.lastChoiceTop}px`);
-  assert(layout.shellWidth > 0 && layout.shellWidth <= 800 && Math.abs(layout.centerDelta) <= 2, '桌面端主栏居中且宽度受控');
+  assert(layout.shellWidth > 0 && layout.shellWidth <= 1120 && Math.abs(layout.centerDelta) <= 2, '桌面端主栏居中且宽度受控（V10 双栏上限 1120px）');
 
   await page.evaluate(() => {
     state.unlock40 = Object.assign({}, state.unlock40 || {}, { explore:{ at:1, via:'桌面测试' }, travel:{ at:1, via:'桌面测试' } });

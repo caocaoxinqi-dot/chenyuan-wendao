@@ -218,6 +218,21 @@ try {
   rep.assert(idem.ticked === 0 && idem.tickNoChange === true, '同一月份重复 tickAll 返回 0 且不改动存档（不重复结算）', { ticked: idem.ticked, noChange: idem.tickNoChange });
   evidence.checks.idempotence = idem;
 
+  const migrationPrecision = await page.evaluate(() => {
+    const zero = window.V5Save.migrate({ created: true, name: '零岁旧档', worldMonths: 1, ageMonths: 0 });
+    const heart = window.V5Save.migrate({ created: true, name: '小数心魔', worldMonths: 12, ageMonths: 12, heartDemon: 4.5 });
+    const merged = window.V3.mergeV3Fields(Object.assign({}, window.V3.createV3Defaults(), heart.state), heart.state);
+    const tree = window.V3.cleanTree({ lastSaved: 1798796884106 });
+    return {
+      zeroAge: zero.state.ageMonths,
+      heart: merged.heartDemon,
+      timestamp: tree.lastSaved
+    };
+  });
+  rep.assert(migrationPrecision.zeroAge === 0, '旧档迁移保留合法的 0 岁，不把婴儿改成 18 岁', migrationPrecision);
+  rep.assert(migrationPrecision.heart === 4.5 && migrationPrecision.timestamp === 1798796884106, '读档清洗保留心魔小数与毫秒时间戳，不制造离线时间或数值漂移', migrationPrecision);
+  evidence.checks.migrationPrecision = migrationPrecision;
+
   rep.assert(game.errors.length === 0, '全流程无未捕获页面脚本错误', game.errors.slice(0, 5));
   evidence.checks.pageErrors = game.errors.slice();
 } catch (err) {

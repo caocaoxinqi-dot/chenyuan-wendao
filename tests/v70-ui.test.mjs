@@ -14,6 +14,7 @@ try {
       const text = document.getElementById('appMain')?.innerText || '';
       return {
         age:state.ageMonths,
+        free:!!(state.v10Story && state.v10Story.mode === 'free'),
         navs:[...document.querySelectorAll('#bottomNav [data-nav]')].map(x => x.dataset.nav),
         choiceCount:choices.length,
         lastChoiceTop:choices.length ? Math.round(Math.max(...choices.map(x => x.getBoundingClientRect().top))) : -1,
@@ -22,6 +23,7 @@ try {
       };
     });
     assert(res.age === 0 && res.navs.join(',') === 'mingtu', '仍从 0 岁开局，底栏仍只有命途页签');
+    assert(res.free, '新档默认自由人生（旧传奇内容不自动接管首屏）');
     assert(res.choiceCount >= 2 && res.lastChoiceTop >= 0 && res.lastChoiceTop < 844, `390×844 首屏主要选择全部可见，最末选择 ${res.lastChoiceTop}px`);
     assert(!res.overflow && !res.fixed, '390×844 无横向溢出，命途页不出现固定篇章与幕数进度');
   }
@@ -57,6 +59,7 @@ try {
         delete s.v7Cosmos; delete s.v7Dao; delete s.v7Armory; delete s.v7Cave; delete s.v7Alchemy;
         delete s.v58Worlds; delete s.v58Rivals; delete s.v58Aspect;
         if (s.mingTu) { s.mingTu.active = null; s.mingTu.queue = []; s.mingTu.lastResult = null; }
+        s.v10Story = Object.assign({}, s.v10Story || {}, { mode:'legacy', bound:true });
         V55Story.unlockTab(s, 'renjian', 'UI 测试');
         return s;
       };

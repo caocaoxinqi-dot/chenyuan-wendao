@@ -903,7 +903,7 @@ function notifyFact(s, x, fact){
       if(key === 'factions') return;
       const api = modules[key];
       if(api && typeof api.consume === 'function'){
-        try { api.consume(s, clone(fact)); } catch(_){}
+        try { api.consume(s, clone(fact)); } catch(_){ void 0; }
       }
     });
   }
@@ -911,7 +911,7 @@ function notifyFact(s, x, fact){
   if(C && typeof C.emit === 'function'){
     try {
       C.emit(s, fact.type, { fact:clone(fact) }, { source:'open-07', dedupeKey:fact.id, log:false });
-    } catch(_){}
+    } catch(_){ void 0; }
   }
 }
 function emitFact(s, x, type, worldId, actorIds, data, signature){
@@ -2895,12 +2895,12 @@ function audit(s){
   Object.keys(x.factions).forEach(id => {
     const f = x.factions[id];
     ['treasury','grain','medicine','recruits','arms'].forEach(key => {
-      const value = num(f.resources[key], NaN);
-      if(!Number.isFinite(value) || value < 0) bad('resource', 'factions.' + id + '.resources.' + key, value);
+      const rawValue = Number(f.resources[key]);
+      if(!Number.isFinite(rawValue) || rawValue < 0) bad('resource', 'factions.' + id + '.resources.' + key, f.resources[key]);
     });
     ['troops','deployed','training','morale'].forEach(key => {
-      const value = num(f.military[key], NaN);
-      if(!Number.isFinite(value) || value < 0) bad('military', 'factions.' + id + '.military.' + key, value);
+      const rawValue = Number(f.military[key]);
+      if(!Number.isFinite(rawValue) || rawValue < 0) bad('military', 'factions.' + id + '.military.' + key, f.military[key]);
     });
     if(f.military.deployed > f.military.troops) bad('deployed', 'factions.' + id + '.military.deployed', f.military.deployed + '>' + f.military.troops);
     const counts = {};
@@ -3364,12 +3364,12 @@ function wrapLifecycle(){
   const wrapped = function(){
     const old = root.state;
     let snap = null;
-    try { if(old && old.v10Factions) snap = carrySnapshot(old); } catch(_){}
+    try { if(old && old.v10Factions) snap = carrySnapshot(old); } catch(_){ void 0; }
     const res = orig.apply(this, arguments);
     try {
       const next = root.state;
       if(snap && next && next !== old) applyReincarnationCarry(next, snap);
-    } catch(_){}
+    } catch(_){ void 0; }
     return res;
   };
   wrapped.__open07Wrapped = true;
@@ -3545,15 +3545,15 @@ function advanceUi(s, months){
       root.V3.advanceWorldTime(count, '势力交涉', { deferSave:true, checkLifespan:false });
       return;
     }
-  } catch(_){}
+  } catch(_){ void 0; }
   s.worldMonths = nowMonth(s) + count;
   advanceTo(s, s.worldMonths, count);
 }
 function refreshAfterAction(){
   const s = stateNow();
-  try { if(typeof root.saveState === 'function') root.saveState(); } catch(_){}
-  try { if(typeof root.renderGame === 'function') root.renderGame(); } catch(_){}
-  try { if(typeof root.V10UI === 'object' && root.V10UI && typeof root.V10UI.refresh === 'function') root.V10UI.refresh(); } catch(_){}
+  try { if(typeof root.saveState === 'function') root.saveState(); } catch(_){ void 0; }
+  try { if(typeof root.renderGame === 'function') root.renderGame(); } catch(_){ void 0; }
+  try { if(typeof root.V10UI === 'object' && root.V10UI && typeof root.V10UI.refresh === 'function') root.V10UI.refresh(); } catch(_){ void 0; }
   openPanel(s);
 }
 function handleClick(ev){
@@ -3564,7 +3564,7 @@ function handleClick(ev){
   ev.stopPropagation();
   const s = stateNow();
   if(button.hasAttribute('data-cy07-open-sect')){
-    try { if(typeof root.closeModal === 'function') root.closeModal(); } catch(_){}
+    try { if(typeof root.closeModal === 'function') root.closeModal(); } catch(_){ void 0; }
     if(root.V10Sect && typeof root.V10Sect.openPanel === 'function') root.V10Sect.openPanel(s);
     return;
   }
@@ -3574,7 +3574,7 @@ function handleClick(ev){
   const claimId = button.getAttribute('data-cy07-claim') || '';
   const res = act(s, offerId, choiceId, claimId ? { claimId } : {});
   if(res.ok) advanceUi(s, months);
-  try { if(typeof root.toast === 'function') root.toast(res.ok ? res.reason : (res.reason || '此事未成')); } catch(_){}
+  try { if(typeof root.toast === 'function') root.toast(res.ok ? res.reason : (res.reason || '此事未成')); } catch(_){ void 0; }
   if(res.ok) refreshAfterAction();
 }
 function ensureStyles(){
@@ -3594,7 +3594,7 @@ function ensureStyles(){
       '.cy07-event{display:grid;grid-template-columns:52px minmax(0,1fr);gap:2px 7px;padding:7px 9px;border:1px solid var(--c07line);border-radius:10px;background:var(--c07paper);margin-bottom:6px}.cy07-event time{grid-row:span 2;font-size:10px;color:var(--c07muted);white-space:nowrap}.cy07-event b{font-size:11.5px}.cy07-event span{font-size:10.5px;color:var(--c07muted);line-height:1.45;overflow-wrap:anywhere}.cy07-outcome:empty{display:none}' +
       '@media(max-width:430px){.cy07-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.cy07-grid{grid-template-columns:1fr}.cy07-hero-top b{font-size:15px}.cy07-offer-title i{max-width:42%;overflow:hidden;text-overflow:ellipsis}}';
     document.head.appendChild(style);
-  } catch(_){}
+  } catch(_){ void 0; }
 }
 function visible(s){
   s = stateNow(s);
@@ -3609,7 +3609,7 @@ function boot(){
         id:'factions', label:'诸天势力', group:'天下', apiName:'V10Factions',
         desc:'势力关系、争端预警、和谈、封锁与战后变迁'
       });
-    } catch(_){}
+    } catch(_){ void 0; }
   }
   wrapLifecycle();
 }

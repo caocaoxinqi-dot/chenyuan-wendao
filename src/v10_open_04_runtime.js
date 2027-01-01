@@ -1216,7 +1216,7 @@ function schedule(s, id, ctx){
       e.atMonth = row.atMonth;
     }
   });
-  try { if(window.V55Story && typeof V55Story.tick === 'function') V55Story.tick(s, now); } catch(_){}
+  try { if(window.V55Story && typeof V55Story.tick === 'function') V55Story.tick(s, now); } catch(_){ void 0; }
   let sceneId = null;
   try {
     if(isObj(s.v55Story) && Array.isArray(s.v55Story.pending)){
@@ -1427,7 +1427,7 @@ function installDeathHook(){
         if(!html) return;
         const body = root.querySelector('.modal-body') || root;
         body.insertAdjacentHTML('beforeend', html);
-      } catch(_){}
+      } catch(_){ void 0; }
     }, 80);
     return out;
   };
@@ -1473,7 +1473,7 @@ function wrapMingtuHtml(){
     try {
       const target = s || (typeof state !== 'undefined' ? state : null);
       if(target && target.created) return String(html || '') + entryCardHtml(target);
-    } catch(_){}
+    } catch(_){ void 0; }
     return html;
   };
   try { Object.defineProperty(wrapped, '__cyOpen04Card', { value:true }); } catch(_){ wrapped.__cyOpen04Card = true; }
@@ -1496,13 +1496,13 @@ function handleClick(ev){
     const id = el.getAttribute('data-open04-go');
     const res = content.schedule(s, id);
     if(res && res.ok){
-      try { if(typeof window.closeModal === 'function') window.closeModal(); } catch(_){}
-      try { if(typeof window.saveState === 'function') window.saveState(); } catch(_){}
-      try { if(typeof window.toast === 'function') window.toast('此事已排入命途'); } catch(_){}
-      try { if(typeof window.__v4RestoreRender === 'function') window.__v4RestoreRender(); } catch(_){}
-      try { if(typeof window.renderGame === 'function') window.renderGame(); } catch(_){}
+      try { if(typeof window.closeModal === 'function') window.closeModal(); } catch(_){ void 0; }
+      try { if(typeof window.saveState === 'function') window.saveState(); } catch(_){ void 0; }
+      try { if(typeof window.toast === 'function') window.toast('此事已排入命途'); } catch(_){ void 0; }
+      try { if(typeof window.__v4RestoreRender === 'function') window.__v4RestoreRender(); } catch(_){ void 0; }
+      try { if(typeof window.renderGame === 'function') window.renderGame(); } catch(_){ void 0; }
     } else {
-      try { if(typeof window.toast === 'function') window.toast(res && res.reason === 'already_resolved' ? '此事已经落定' : '此刻还问不得此事'); } catch(_){}
+      try { if(typeof window.toast === 'function') window.toast(res && res.reason === 'already_resolved' ? '此事已经落定' : '此刻还问不得此事'); } catch(_){ void 0; }
     }
   }
 }
@@ -1514,7 +1514,7 @@ function hookLifeReset(){
     const wrapped = function(s){
       const target = s || (typeof state !== 'undefined' ? state : null);
       const out = prev.apply(this, arguments);
-      if(target && target.created){ try { delete target.v10Open04; } catch(_){} }
+      if(target && target.created){ try { delete target.v10Open04; } catch(_){ void 0; } }
       return out;
     };
     try { Object.defineProperty(wrapped, '__cyOpen04Reset', { value:true }); } catch(_){ wrapped.__cyOpen04Reset = true; }
@@ -1579,7 +1579,7 @@ function boot(){
   booted = true;
   installCss();
   if(O && typeof O.installHooks === 'function'){
-    try { O.installHooks(content); } catch(_){}
+    try { O.installHooks(content); } catch(_){ void 0; }
   }
   registerStoryEvent();
   installSceneHook();
@@ -1595,9 +1595,9 @@ function boot(){
       V5Kernel.on('render', function(){ setTimeout(injectPageExtras, 0); });
       V5Kernel.on('renderRestore', function(){ setTimeout(injectPageExtras, 0); });
     }
-  } catch(_){}
+  } catch(_){ void 0; }
   setTimeout(function(){
-    try { injectPageExtras(); } catch(_){}
+    try { injectPageExtras(); } catch(_){ void 0; }
   }, 0);
 }
 

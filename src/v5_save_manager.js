@@ -122,7 +122,8 @@ function migrate(raw){
   s.reincarnations = Number(s.reincarnations) || 0;
   s.unlock40 = s.unlock40 && typeof s.unlock40 === 'object' ? s.unlock40 : {};
   s.worldMonths = Math.max(1, Number(s.worldMonths) || 1);
-  s.ageMonths = Math.max(0, Number(s.ageMonths) || 18 * 12);
+  const ageMonths = Number(s.ageMonths);
+  s.ageMonths = Math.max(0, Number.isFinite(ageMonths) ? ageMonths : 18 * 12);
   s.bag = s.bag && typeof s.bag === 'object' ? s.bag : {};
   defaultV5Plus(s);
   s.saveSchema = SCHEMA_VERSION;
@@ -225,17 +226,18 @@ function saveNow(){
     lastError = String(_err && _err.name || _err || 'quota');
   }
   saveSeq++;
+  const seq = saveSeq;
   if(!lsOk && baseSave && testFailure === ''){
     try { baseSave(); } catch(_){}
   }
   const writeIdb = persistIdb('current', record).then(function(){
-    if(!lsOk) notifyMirrorDegraded(new Error(lastError || 'quota'));
+    if(!lsOk && seq === saveSeq) notifyMirrorDegraded(new Error(lastError || 'quota'));
     if(saveSeq % 12 === 0) return rotateBackups(record);
     return true;
   }).catch(function(err){
     idbOk = false;
     lastError = String(err && err.name || err || 'idb_error');
-    notifyReadOnly(new Error(lastError || 'quota'));
+    if(seq === saveSeq) notifyReadOnly(new Error(lastError || 'quota'));
     return false;
   });
   queue = queue.then(function(){ return writeIdb; });
@@ -442,11 +444,17 @@ function restoreFromIdbIfNewer(){
   if(!state) return Promise.resolve(false);
   return idbGet('current').then(function(rec){
     if(!rec || !rec.data) return false;
-    const localSaved = Number(state.lastSaved) || 0;
+    let mirrorSaved = 0;
+    try {
+      const raw = localStorage.getItem(typeof SAVE_KEY !== 'undefined' ? SAVE_KEY : 'chenyuan_wendao_save_v1');
+      if(raw){ const mirror = JSON.parse(raw); mirrorSaved = Number(mirror && mirror.lastSaved) || 0; }
+    } catch(_){}
+    const localSaved = mirrorSaved > 0 ? mirrorSaved : (Number(state.lastSaved) || 0);
     const remoteSaved = Number(rec.savedAt || rec.data.lastSaved) || 0;
     if(remoteSaved <= localSaved) return false;
     const migrated = migrate(rec.data);
     state = typeof safeMerge === 'function' ? safeMerge(createDefaultState(), migrated.state) : migrated.state;
+    try { if(window.V10Wire && typeof V10Wire.ensureAll === 'function') V10Wire.ensureAll(state); } catch(_){}
     try { window.__v4RestoreRender && window.__v4RestoreRender(); renderGame(); } catch(_){}
     try { if(typeof toast === 'function') toast('已从 IndexedDB 主存恢复较新的存档'); } catch(_){}
     return true;
@@ -471,6 +479,7 @@ window.V5Save = {
   schemaVersion:SCHEMA_VERSION,
   migrate,
   saveNow,
+  flush:function(){ return queue.then(function(){ return true; }, function(){ return false; }); },
   init:restoreFromIdbIfNewer,
   exportText,
   importText,

@@ -24,21 +24,21 @@ function playerWhere(s){
       const loc = V3.getLoc(s && s.currentLoc);
       if(loc && loc.name) return String(loc.name);
     }
-  } catch(_){}
+  } catch(_){ void 0; }
   return String(s && s.currentLoc || '四方');
 }
 function refresh(){
   try {
     if(window.V10People && typeof V10People.openPanel === 'function') return V10People.openPanel('people') !== false;
-  } catch(_){}
+  } catch(_){ void 0; }
   return false;
 }
 function save(){
-  try { if(typeof saveState === 'function') saveState(); } catch(_){}
-  try { if(window.saveState && window.saveState !== saveState) window.saveState(); } catch(_){}
+  try { if(typeof saveState === 'function') saveState(); } catch(_){ void 0; }
+  try { if(window.saveState && window.saveState !== saveState) window.saveState(); } catch(_){ void 0; }
 }
 function notify(text){
-  try { if(typeof toast === 'function') toast(String(text || '').slice(0, 96)); } catch(_){}
+  try { if(typeof toast === 'function') toast(String(text || '').slice(0, 96)); } catch(_){ void 0; }
 }
 function offerChoices(o){
   return Array.isArray(o && o.choices) ? o.choices : [];
@@ -117,7 +117,7 @@ function embedHtml(s){
   try {
     const x = API.ensure(s);
     Object.keys(x.records || {}).forEach(function(id){ records[id] = x.records[id]; });
-  } catch(_){}
+  } catch(_){ void 0; }
   const here = playerWhere(s);
   const rows = (view.people || []).filter(function(p){
     const rec = records[p.id];

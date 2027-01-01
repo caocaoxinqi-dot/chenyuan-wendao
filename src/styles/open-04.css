@@ -1,0 +1,30 @@
+.open04-entry{margin:8px 0 0;padding:10px 11px;border:1px solid #e5dcc9;border-radius:12px;background:#fffaf0;color:#3b3328;font-size:12px;line-height:1.6;box-sizing:border-box;max-width:100%}
+.open04-entry-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.open04-entry-head b{font-family:"Songti SC","STSong",SimSun,serif;font-size:13px;color:#3b3328}
+.open04-entry-head span{font-size:10.5px;color:#8a6a2b}
+.open04-entry-note{margin-top:4px;font-size:11px;line-height:1.55;color:#7b7062}
+.open04-btn{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:7px 13px;margin-top:7px;border:1px solid #d9b76d;border-radius:9px;background:#fff6e2;color:#6d4c12;font-size:12px;font-weight:700;cursor:pointer;box-sizing:border-box;max-width:100%}
+.open04-btn:disabled{opacity:.55;cursor:default}
+.open04-modal-body{padding:2px 0 6px;max-width:100%;box-sizing:border-box;overflow-x:hidden}
+.open04-book{font-size:12px;line-height:1.65;color:#3b3328;max-width:100%;box-sizing:border-box}
+.open04-summary{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
+.open04-summary-item{padding:7px 9px;border:1px solid #ece3d2;border-radius:10px;background:#fffaf0;min-width:0}
+.open04-summary-item span{display:block;font-size:10.5px;color:#8a6a2b}
+.open04-summary-item b{display:block;font-size:12.5px;color:#3b3328;overflow-wrap:anywhere}
+.open04-section{margin-top:10px}
+.open04-section-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:5px}
+.open04-section-head b{font-family:"Songti SC","STSong",SimSun,serif;font-size:13px;color:#3b3328}
+.open04-section-head span{font-size:10.5px;color:#8a6a2b}
+.open04-card{padding:9px 10px;margin:6px 0;border:1px solid #ece3d2;border-radius:11px;background:#fffaf0;box-sizing:border-box;max-width:100%}
+.open04-card-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.open04-card-head b{font-size:12.5px;color:#3b3328}
+.open04-badge{flex:none;padding:1px 7px;border-radius:999px;background:#f4ead4;color:#7a5a20;font-size:10px}
+.open04-card-text{margin-top:4px;font-size:11.5px;line-height:1.6;color:#6f6455;overflow-wrap:anywhere}
+.open04-card-actions{display:flex;justify-content:flex-end}
+.open04-note-row{display:flex;flex-direction:column;gap:2px;padding:7px 9px;margin:5px 0;border:1px solid #f0ebe1;border-radius:9px;background:#fffdf8;overflow-wrap:anywhere}
+.open04-note-row b{font-size:12px;color:#3b3328}
+.open04-note-row span{font-size:11px;color:#7b7062;line-height:1.55}
+.open04-empty{padding:8px 9px;border:1px dashed #e5dcc9;border-radius:9px;font-size:11px;color:#8a7d6a;background:#fffdf8}
+.open04-death{margin-top:10px;padding:10px 11px;border:1px solid #e5dcc9;border-radius:12px;background:#fffaf0;color:#3b3328;font-size:12px;line-height:1.65;box-sizing:border-box;max-width:100%}
+.open04-death-body p{margin:0 0 7px}
+@media (max-width:390px){.open04-summary{grid-template-columns:1fr}.open04-btn{width:100%}.open04-card-actions{justify-content:stretch}}
